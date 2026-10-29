@@ -1,0 +1,108 @@
+import { RULES } from "./catalog.js";
+import { CLOUD_RULES } from "./cloud.js";
+import { derive } from "../snapshot/derive.js";
+import { mapInfo } from "../snapshot/map-allowlist.js";
+import { parseInfo } from "../snapshot/parse-info.js";
+import type { SnapshotNode } from "../snapshot/build.js";
+import { headroomRule } from "./headroom.js";
+import { DEFAULT_THRESHOLDS } from "./thresholds.js";
+import type { Snapshot } from "../snapshot/build.js";
+import type { Finding, Rule, Thresholds, Workload } from "./types.js";
+import { classifyWorkload } from "./workload.js";
+
+/** Rules that compare two reads. With one read they must say so instead of reporting "nothing happened". */
+const NEEDS_TWO_READS = new Set([
+  "MEM-EVICTING", "MEM-OOM-WRITES", "CPU-MAIN", "CONN-CHURN", "LAT-COMMANDS", "LAT-SLOWLOG",
+  "EXPIRE-BACKLOG", "CROSSSLOT", "LUA-RISK", "LAT-FORK",
+]);
+
+export const ALL_RULES: Rule[] = [...RULES, headroomRule, ...CLOUD_RULES];
+
+/** Rules that can answer from provider history alone, without INFO. */
+const CLOUD_AWARE = new Set(["OVERSIZED", "HEADROOM"]);
+
+function emptyNode(): SnapshotNode {
+  const s = mapInfo(parseInfo(""));
+  return { id: "node-0", t0: s, t1: s, derived: derive(s, s, 0), extras: { t0: {}, t1: {} }, probes: [] };
+}
+
+export interface Evaluation {
+  workload: Workload;
+  findings: Finding[];
+  counts: { firing: number; ok: number; insufficient_data: number; total: number };
+}
+
+/** Deterministic: the same snapshot and thresholds always produce the same findings. Skills only explain them. */
+export function evaluate(snapshot: Snapshot, overrides: Partial<Thresholds> = {}): Evaluation {
+  const t: Thresholds = { ...DEFAULT_THRESHOLDS, ...overrides };
+  const noInfo = snapshot.nodes.length === 0; // cloud-only: no INFO was read
+  const nodes = noInfo ? [emptyNode()] : snapshot.nodes;
+  const multi = nodes.length > 1;
+  const rules = ALL_RULES.filter((r) => (r.scope !== "cloud" || !!snapshot.cloud) && (!r.providers || (!!snapshot.cloud && r.providers.includes(snapshot.cloud.provider))) && (!r.applies || (!!snapshot.cloud && r.applies(snapshot.cloud))));
+  const workloads = nodes.map((n) => classifyWorkload(n));
+  const workload = workloads[0];
+
+  const run = (rule: Rule, i: number): Finding => {
+    const node = nodes[i];
+    let outcome;
+    try {
+      outcome =
+        noInfo && rule.scope !== "cloud" && !CLOUD_AWARE.has(rule.id)
+          ? {
+              status: "insufficient_data" as const,
+              confidence: "snapshot_only" as const,
+              summary: "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail",
+            }
+          : node.derived.single_sample && NEEDS_TWO_READS.has(rule.id)
+          ? {
+              status: "insufficient_data" as const,
+              confidence: "snapshot_only" as const,
+              summary: "needs two reads of the server; this snapshot has only one (collect with the offline script or `dfly doctor`)",
+            }
+          : rule.evaluate({ snapshot, node, workload: workloads[i], t });
+    } catch {
+      outcome = {
+        status: "insufficient_data" as const,
+        confidence: "snapshot_only" as const,
+        summary: "this rule could not run on the data collected",
+      };
+    }
+    return { rule: rule.id, ...(multi && rule.scope !== "cluster" && rule.scope !== "cloud" ? { node: node.id } : {}), basis: rule.basis, sources: rule.sources, ...outcome };
+  };
+
+  const findings: Finding[] = [];
+  for (const rule of rules) {
+    if (rule.scope === "cluster" || rule.scope === "cloud") {
+      findings.push(run(rule, 0));
+      continue;
+    }
+    const per = nodes.map((_, i) => run(rule, i));
+    if (!multi) {
+      findings.push(per[0]);
+      continue;
+    }
+    // One finding per rule: every firing node is reported; otherwise a single ok / insufficient_data line.
+    const firing = per.filter((f) => f.status === "firing");
+    if (rule.id === "HEADROOM") {
+      const rank = (f: Finding) => Number((f.evidence?.[`${f.evidence?.breaks_first}_fits_x`] as number | string) === ">50" ? 99 : (f.evidence?.[`${f.evidence?.breaks_first}_fits_x`] as number) ?? 99);
+      findings.push([...per].sort((a, b) => rank(a) - rank(b))[0]);
+    } else if (firing.length) findings.push(...firing);
+    else if (per.some((f) => f.status === "insufficient_data")) findings.push({ ...per.find((f) => f.status === "insufficient_data")!, node: undefined });
+    else findings.push({ ...per[0], node: undefined, summary: `${per[0].summary} (same on all ${nodes.length} nodes checked)` });
+  }
+  const counts = {
+    firing: findings.filter((f) => f.status === "firing").length,
+    ok: findings.filter((f) => f.status === "ok").length,
+    insufficient_data: findings.filter((f) => f.status === "insufficient_data").length,
+    total: rules.length,
+  };
+  return { workload, findings, counts };
+}
+
+const SEV = { high: 0, warn: 1, info: 2 } as const;
+
+/** Firing findings first, most severe first. */
+export function sortFindings(findings: Finding[]): Finding[] {
+  const rank = (f: Finding) => (f.status === "firing" ? SEV[f.severity ?? "info"] : f.status === "insufficient_data" ? 4 : 5);
+  return [...findings].sort((a, b) => rank(a) - rank(b));
+}

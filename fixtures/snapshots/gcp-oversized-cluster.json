@@ -1,0 +1,456 @@
+{
+  "schema": "dfly.snapshot/v1",
+  "meta": {
+    "tool_version": "0.1.0",
+    "modes": [
+      "cloud-gcp"
+    ],
+    "captured_at": "2026-10-29T00:00:00.000Z",
+    "sample_s": 0,
+    "engine": "redis",
+    "provider_hint": "gcp-memorystore",
+    "warnings": []
+  },
+  "nodes": [],
+  "cloud": {
+    "provider": "gcp",
+    "product": "memorystore-cluster",
+    "fetched_at": "2026-10-29T00:00:00.000Z",
+    "requested_days": 14,
+    "history_days": 14,
+    "engine": "redis",
+    "node_type": "redis-highmem-xlarge",
+    "node_type_known": true,
+    "vcpus": 8,
+    "max_clients": 64000,
+    "node_maxmemory": 49821620633.6,
+    "node_memory_gib": 58,
+    "cluster_mode": "enabled",
+    "shards": 3,
+    "replicas_per_shard": 1,
+    "parameters": {
+      "source": {}
+    },
+    "nodes": [
+      {
+        "id": "node-0",
+        "role": "primary",
+        "shard": 0,
+        "metrics": {
+          "DatabaseMemoryUsagePercentage": {
+            "points": 336,
+            "max": 14.000000000000002,
+            "avg": 10.800000000000002
+          },
+          "DatabaseMemoryUsageCountedForEvictPercentage": {
+            "points": 336,
+            "max": 14.000000000000002,
+            "avg": 10.800000000000002
+          },
+          "CPUUtilization": {
+            "points": 336,
+            "max": 8,
+            "avg": 3.849999999999992
+          },
+          "Evictions": {
+            "points": 336,
+            "sum": 0,
+            "max": 0
+          },
+          "CurrConnections": {
+            "points": 336,
+            "max": 70,
+            "avg": 55.026785714285715
+          },
+          "ReplicationLag": {
+            "points": 336,
+            "max": 1
+          }
+        }
+      }
+    ],
+    "notes": [
+      "maxmemory-policy was not returned by the API; it is unknown here, not assumed (Google's documented default is volatile-lru)",
+      "metrics are aggregated across shards (maximum utilization is the busiest shard); per-shard values are not read"
+    ]
+  },
+  "findings": [
+    {
+      "rule": "MEM-NEAR-MAX",
+      "basis": "sourced",
+      "sources": [
+        "https://samber.github.io/awesome-prometheus-alerts/rules/databases/redis/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.Redis.html",
+        "https://redis.io/docs/latest/develop/reference/eviction/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "MEM-EVICTING",
+      "basis": "sourced",
+      "sources": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.WhichShouldIMonitor.html",
+        "https://www.datadoghq.com/blog/how-to-monitor-redis-performance-metrics/",
+        "https://redis.io/docs/latest/develop/reference/eviction/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "MEM-OOM-WRITES",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/develop/reference/eviction/",
+        "https://redis.io/docs/latest/commands/info/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "POLICY-MISMATCH",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/develop/reference/eviction/",
+        "https://docs.bullmq.io/guide/going-to-production",
+        "https://slack.engineering/scaling-slacks-job-queue/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "TTL-COVERAGE",
+      "basis": "heuristic",
+      "sources": [
+        "https://gitlab.com/gitlab-com/gl-infra/scalability/-/issues/1854",
+        "https://redis.io/tutorials/redis-anti-patterns-every-developer-should-avoid/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "MEM-FRAG",
+      "basis": "sourced",
+      "sources": [
+        "https://raw.githubusercontent.com/redis/redis/unstable/src/object.c",
+        "https://redis.io/docs/latest/commands/info/",
+        "https://www.datadoghq.com/blog/how-to-monitor-redis-performance-metrics/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "MEM-SWAP",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/commands/info/",
+        "https://www.datadoghq.com/blog/how-to-monitor-redis-performance-metrics/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "FORK-HEADROOM",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/admin/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/redis-memory-management.html",
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "CPU-MAIN",
+      "basis": "sourced",
+      "sources": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.WhichShouldIMonitor.html",
+        "https://aws.amazon.com/blogs/database/monitoring-best-practices-with-amazon-elasticache-for-redis-using-amazon-cloudwatch/",
+        "https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/cache-best-practices-server-load"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "CONN-NEAR-MAX",
+      "basis": "sourced",
+      "sources": [
+        "https://samber.github.io/awesome-prometheus-alerts/rules/databases/redis/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/ParameterGroups.Engine.html"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "CONN-CHURN",
+      "basis": "heuristic",
+      "sources": [
+        "https://transloadit.com/blog/2025/09/us-east-redis-connection-exhaustion-post-mortem/",
+        "https://redis.io/tutorials/redis-anti-patterns-every-developer-should-avoid/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "LAT-COMMANDS",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/",
+        "https://redis.io/tutorials/redis-anti-patterns-every-developer-should-avoid/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "LAT-SLOWLOG",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "LAT-FORK",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "REPL-LAG",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/commands/info/",
+        "https://samber.github.io/awesome-prometheus-alerts/rules/databases/redis/",
+        "https://www.datadoghq.com/blog/how-to-monitor-redis-performance-metrics/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.Redis.html"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "EXPIRE-BACKLOG",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/commands/info/",
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "LUA-RISK",
+      "basis": "sourced",
+      "sources": [
+        "https://raw.githubusercontent.com/redis/redis/unstable/src/object.c",
+        "https://aws.amazon.com/blogs/database/monitoring-best-practices-with-amazon-elasticache-for-redis-using-amazon-cloudwatch/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "CROSSSLOT",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/tutorials/redis-anti-patterns-every-developer-should-avoid/",
+        "https://redis.io/docs/latest/commands/info/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "CLUSTER-SKEW",
+      "basis": "heuristic",
+      "sources": [
+        "https://redis.io/tutorials/redis-anti-patterns-every-developer-should-avoid/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.Redis.html"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail"
+    },
+    {
+      "rule": "OVERSIZED",
+      "basis": "heuristic",
+      "sources": [
+        "https://aws.amazon.com/blogs/aws-cloud-financial-management/announcing-six-new-idle-resource-recommendations-in-aws-compute-optimizer/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/redis-memory-management.html"
+      ],
+      "status": "firing",
+      "severity": "info",
+      "confidence": "history_window",
+      "summary": "over 14 days peak memory was 14% and host CPU 8% on redis-highmem-xlarge; the same peak would be about 62% of redis-highmem-medium's memory",
+      "evidence": {
+        "provider": "gcp",
+        "history_days": 14,
+        "node_type": "redis-highmem-xlarge",
+        "peak_memory_pct": 14,
+        "peak_host_cpu_pct": 8,
+        "evictions_14d": 0,
+        "traffic_management_active": false,
+        "shards": 3,
+        "candidate_node_type": "redis-highmem-medium",
+        "candidate_kind": "smaller node type",
+        "peak_memory_pct_on_candidate": 62.5,
+        "peak_cpu_pct_on_candidate": 32,
+        "peak_connections_pct_on_candidate": 0.2
+      },
+      "caveat": "redis-highmem-medium has 2 vCPU (documented); CPU was scaled by the vCPU ratio from host CPU utilization; Google does not state per-node network bandwidth for these types, so network is not checked; custom-* node types are excluded: they are for cluster-mode-disabled instances only. Also check failover headroom and growth plans, and benchmark before resizing. dfly gives no cost figure"
+    },
+    {
+      "rule": "HEADROOM",
+      "basis": "sourced",
+      "sources": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.WhichShouldIMonitor.html",
+        "https://aws.amazon.com/blogs/database/monitoring-best-practices-with-amazon-elasticache-for-redis-using-amazon-cloudwatch/",
+        "https://samber.github.io/awesome-prometheus-alerts/rules/databases/redis/",
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/admin/"
+      ],
+      "status": "ok",
+      "severity": "info",
+      "confidence": "history_window",
+      "summary": "memory breaks first: memory grows with data, not traffic; at 14% used it fits 7.1x today's data",
+      "evidence": {
+        "breaks_first": "memory",
+        "memory_used_pct": 14,
+        "cpu_used_pct": 8,
+        "memory_fits_x": 7.1,
+        "cpu_fits_x": 12.5,
+        "network": "not measured for this provider/product (gcp): compare observed bandwidth with the documented limit yourself",
+        "evidence_source": "provider metrics, 14 days, hottest primary"
+      },
+      "caveat": "peaks are hourly maxima of the provider's per-minute metrics, so sub-minute bursts are not visible. Treat the multiples as estimates, not guarantees",
+      "plan": [
+        "Run this in a TEST environment sized like production and loaded with synthetic or anonymised data. Do not point it at production.",
+        "Baseline: dfly has no command mix for this instance (no INFO was read), so replace the ratio and value size below with your own. Run `dfly doctor --url ...` or `--from-file` to get them.",
+        "Generate load with memtier_benchmark, for example: memtier_benchmark -s <test-host> -p <port> --ratio=1:10 --data-size=256 --key-pattern=G:G --key-maximum=1000 -c 25 -t 4 --test-time=300",
+        "Step the offered load through 1x, 1.5x, 2x and 3x of your observed peak (raise -c or -t, or use --rate-limiting) and run `dfly doctor --sample 60` against the test instance at each step.",
+        "Also grow the dataset toward 1.5x and 2x of the current key count: memory is expected to break first, so watch evictions_per_sec, hit_rate_window and any OOM errors.",
+        "Pass criteria: evictions stay at 0 (or hit rate stays above your target), main-thread CPU stays under 65%, p99 latency stays within your objective (re-run with --slo-ms), and no rejected connections."
+      ]
+    },
+    {
+      "rule": "CLOUD-MEM",
+      "basis": "sourced",
+      "sources": [
+        "https://samber.github.io/awesome-prometheus-alerts/rules/databases/redis/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.Redis.html"
+      ],
+      "status": "ok",
+      "confidence": "history_window",
+      "summary": "memory peaked at 14% over 14 days",
+      "evidence": {
+        "peak_pct": 14,
+        "avg_pct": 10.8,
+        "history_days": 14
+      }
+    },
+    {
+      "rule": "CLOUD-EVICTIONS",
+      "basis": "sourced",
+      "sources": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.WhichShouldIMonitor.html",
+        "https://www.datadoghq.com/blog/how-to-monitor-redis-performance-metrics/"
+      ],
+      "status": "ok",
+      "confidence": "history_window",
+      "summary": "no evictions over 14 days",
+      "evidence": {
+        "evictions_total": 0,
+        "max_in_one_hour_bucket": 0,
+        "history_days": 14
+      }
+    },
+    {
+      "rule": "CLOUD-CPU",
+      "basis": "sourced",
+      "sources": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.WhichShouldIMonitor.html",
+        "https://aws.amazon.com/blogs/database/monitoring-best-practices-with-amazon-elasticache-for-redis-using-amazon-cloudwatch/",
+        "https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/cache-best-practices-server-load"
+      ],
+      "status": "ok",
+      "confidence": "history_window",
+      "summary": "host CPU peaked at 8% over 14 days",
+      "evidence": {
+        "peak_host_cpu_pct": 8,
+        "avg_pct": 3.8,
+        "history_days": 14,
+        "provider": "gcp"
+      },
+      "caveat": "the provider reports host CPU utilization across all vCPUs, not the single Redis thread, so a saturated engine thread can hide behind a lower number; hourly maxima can hide sub-minute spikes"
+    },
+    {
+      "rule": "CLOUD-REPL-LAG",
+      "basis": "heuristic",
+      "sources": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.Redis.html",
+        "https://www.datadoghq.com/blog/how-to-monitor-redis-performance-metrics/"
+      ],
+      "status": "ok",
+      "confidence": "history_window",
+      "summary": "replication lag peaked at 1 s",
+      "evidence": {
+        "max_lag_s": 1
+      }
+    },
+    {
+      "rule": "CLOUD-CONN",
+      "basis": "sourced",
+      "sources": [
+        "https://samber.github.io/awesome-prometheus-alerts/rules/databases/redis/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/ParameterGroups.Engine.html",
+        "https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/cache-configure",
+        "https://docs.cloud.google.com/memorystore/docs/cluster/cluster-node-specification"
+      ],
+      "status": "ok",
+      "confidence": "history_window",
+      "summary": "connections peaked at 0% of the limit",
+      "evidence": {
+        "peak_connections": 70,
+        "limit": 64000,
+        "peak_pct": 0.1,
+        "history_days": 14
+      }
+    },
+    {
+      "rule": "CLOUD-SKEW",
+      "basis": "heuristic",
+      "sources": [
+        "https://redis.io/tutorials/redis-anti-patterns-every-developer-should-avoid/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.Redis.html",
+        "https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/cache-how-to-monitor"
+      ],
+      "status": "ok",
+      "confidence": "history_window",
+      "summary": "the provider reported one node or an aggregate, so shards cannot be compared (GCP Cluster/Valkey report the busiest shard)"
+    }
+  ],
+  "unavailable": [
+    {
+      "section": "INFO detail (commandstats, clients, keyspace, replication offsets)",
+      "reason": "not collected: add --url/--profile or --from-file to include it"
+    }
+  ]
+}

@@ -1,0 +1,127 @@
+{
+ "_comment": "Verbatim from Google's node-specification pages (read 2026-10-29): redis cluster https://docs.cloud.google.com/memorystore/docs/cluster/cluster-node-specification ; valkey https://docs.cloud.google.com/memorystore/docs/valkey/instance-node-specification . writable_gb is the 'Default writable keyspace capacity'. Network bandwidth per node is NOT stated by Google for these types. custom-* types are Cluster Mode Disabled only.",
+ "source_date": "2026-10-29",
+ "redis_cluster": {
+  "redis-shared-core-nano": {
+   "total_gb": 1.4,
+   "writable_gb": 1.12,
+   "vcpu": 0.5,
+   "default_clients": 5000,
+   "max_clients": 5000
+  },
+  "redis-standard-small": {
+   "total_gb": 6.5,
+   "writable_gb": 5.2,
+   "vcpu": 2,
+   "default_clients": 16000,
+   "max_clients": 32000
+  },
+  "redis-highmem-medium": {
+   "total_gb": 13,
+   "writable_gb": 10.4,
+   "vcpu": 2,
+   "default_clients": 32000,
+   "max_clients": 64000
+  },
+  "redis-highcpu-medium": {
+   "total_gb": 13,
+   "writable_gb": 10.4,
+   "vcpu": 8,
+   "default_clients": 32000,
+   "max_clients": 64000
+  },
+  "redis-standard-large": {
+   "total_gb": 26,
+   "writable_gb": 20.8,
+   "vcpu": 8,
+   "default_clients": 32000,
+   "max_clients": 64000
+  },
+  "redis-highmem-xlarge": {
+   "total_gb": 58,
+   "writable_gb": 46.4,
+   "vcpu": 8,
+   "default_clients": 64000,
+   "max_clients": 64000
+  },
+  "redis-highmem-2xlarge": {
+   "total_gb": 110,
+   "writable_gb": 88,
+   "vcpu": 16,
+   "default_clients": 64000,
+   "max_clients": 64000
+  }
+ },
+ "valkey": {
+  "shared-core-nano": {
+   "total_gb": 1.4,
+   "writable_gb": 1.12,
+   "vcpu": 0.5,
+   "default_clients": 5000,
+   "max_clients": 5000
+  },
+  "custom-pico": {
+   "total_gb": 1.25,
+   "writable_gb": 1.08,
+   "vcpu": 2,
+   "default_clients": 16000,
+   "max_clients": 32000
+  },
+  "custom-micro": {
+   "total_gb": 2.5,
+   "writable_gb": 2,
+   "vcpu": 2,
+   "default_clients": 16000,
+   "max_clients": 32000
+  },
+  "custom-mini": {
+   "total_gb": 3.75,
+   "writable_gb": 3,
+   "vcpu": 2,
+   "default_clients": 16000,
+   "max_clients": 32000
+  },
+  "standard-small": {
+   "total_gb": 6.5,
+   "writable_gb": 5.2,
+   "vcpu": 2,
+   "default_clients": 16000,
+   "max_clients": 32000
+  },
+  "highmem-medium": {
+   "total_gb": 13,
+   "writable_gb": 10.4,
+   "vcpu": 2,
+   "default_clients": 32000,
+   "max_clients": 64000
+  },
+  "highcpu-medium": {
+   "total_gb": 13,
+   "writable_gb": 10.4,
+   "vcpu": 8,
+   "default_clients": 32000,
+   "max_clients": 64000
+  },
+  "standard-large": {
+   "total_gb": 26,
+   "writable_gb": 20.8,
+   "vcpu": 8,
+   "default_clients": 32000,
+   "max_clients": 64000
+  },
+  "highmem-xlarge": {
+   "total_gb": 58,
+   "writable_gb": 46.4,
+   "vcpu": 8,
+   "default_clients": 64000,
+   "max_clients": 64000
+  },
+  "highmem-2xlarge": {
+   "total_gb": 110,
+   "writable_gb": 88,
+   "vcpu": 16,
+   "default_clients": 64000,
+   "max_clients": 64000
+  }
+ }
+}

@@ -1,0 +1,495 @@
+{
+ "_comment": "maxmemory: verbatim from https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/ParameterGroups.Engine.html (Valkey node-type table, read 2026-10-29; identical to Redis OSS for the 70 shared types). memory_gib/network: https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheNodes.SupportedTypes.html where listed. vCPU is not included: the docs do not state it for most types. How `maxmemory` relates to `reserved-memory-percent` is NOT stated on that page (it only says maxmemory 'cannot be modified'); dfly therefore never subtracts the reserve itself and prefers the provider's own percentage metrics.",
+ "source_date": "2026-10-29",
+ "node_types": {
+  "cache.t3.micro": {
+   "maxmemory": 536870912,
+   "memory_gib": 0.5,
+   "network_baseline_gbps": 0.064,
+   "network_burst_gbps": 5.0
+  },
+  "cache.t3.small": {
+   "maxmemory": 1471026299,
+   "memory_gib": 1.37,
+   "network_baseline_gbps": 0.128,
+   "network_burst_gbps": 5.0
+  },
+  "cache.t3.medium": {
+   "maxmemory": 3317862236,
+   "memory_gib": 3.09,
+   "network_baseline_gbps": 0.256,
+   "network_burst_gbps": 5.0
+  },
+  "cache.t4g.micro": {
+   "maxmemory": 536870912,
+   "memory_gib": 0.5,
+   "network_baseline_gbps": 0.064,
+   "network_burst_gbps": 5.0
+  },
+  "cache.t4g.small": {
+   "maxmemory": 1471026299,
+   "memory_gib": 1.37,
+   "network_baseline_gbps": 0.128,
+   "network_burst_gbps": 5.0
+  },
+  "cache.t4g.medium": {
+   "maxmemory": 3317862236,
+   "memory_gib": 3.09,
+   "network_baseline_gbps": 0.256,
+   "network_burst_gbps": 5.0
+  },
+  "cache.m4.large": {
+   "maxmemory": 6892593152
+  },
+  "cache.m4.xlarge": {
+   "maxmemory": 15328501760
+  },
+  "cache.m4.2xlarge": {
+   "maxmemory": 31889126359
+  },
+  "cache.m4.4xlarge": {
+   "maxmemory": 65257290629
+  },
+  "cache.m4.10xlarge": {
+   "maxmemory": 166047614239
+  },
+  "cache.m5.large": {
+   "maxmemory": 6854542746,
+   "memory_gib": 6.38,
+   "network_baseline_gbps": 0.75,
+   "network_burst_gbps": 10.0
+  },
+  "cache.m5.xlarge": {
+   "maxmemory": 13891921715,
+   "memory_gib": 12.93,
+   "network_baseline_gbps": 1.25,
+   "network_burst_gbps": 10.0
+  },
+  "cache.m5.2xlarge": {
+   "maxmemory": 27966669210,
+   "memory_gib": 26.04,
+   "network_baseline_gbps": 2.5,
+   "network_burst_gbps": 10.0
+  },
+  "cache.m5.4xlarge": {
+   "maxmemory": 56116178125,
+   "memory_gib": 52.26,
+   "network_baseline_gbps": 5.0,
+   "network_burst_gbps": 10.0
+  },
+  "cache.m5.12xlarge": {
+   "maxmemory": 168715971994,
+   "memory_gib": 157.12,
+   "network_baseline_gbps": 12.0,
+   "network_burst_gbps": null
+  },
+  "cache.m5.24xlarge": {
+   "maxmemory": 337500562842,
+   "memory_gib": 314.32,
+   "network_baseline_gbps": 25.0,
+   "network_burst_gbps": null
+  },
+  "cache.m6g.large": {
+   "maxmemory": 6854542746,
+   "memory_gib": 6.38,
+   "network_baseline_gbps": 0.75,
+   "network_burst_gbps": 10.0
+  },
+  "cache.m6g.xlarge": {
+   "maxmemory": 13891921715,
+   "memory_gib": 12.93,
+   "network_baseline_gbps": 1.25,
+   "network_burst_gbps": 10.0
+  },
+  "cache.m6g.2xlarge": {
+   "maxmemory": 27966669210,
+   "memory_gib": 26.04,
+   "network_baseline_gbps": 2.5,
+   "network_burst_gbps": 10.0
+  },
+  "cache.m6g.4xlarge": {
+   "maxmemory": 56116178125,
+   "memory_gib": 52.26,
+   "network_baseline_gbps": 5.0,
+   "network_burst_gbps": 10.0
+  },
+  "cache.m6g.8xlarge": {
+   "maxmemory": 111325552312,
+   "memory_gib": 103.68,
+   "network_baseline_gbps": 12.0,
+   "network_burst_gbps": null
+  },
+  "cache.m6g.12xlarge": {
+   "maxmemory": 168715971994,
+   "memory_gib": 157.12,
+   "network_baseline_gbps": 20.0,
+   "network_burst_gbps": null
+  },
+  "cache.m6g.16xlarge": {
+   "maxmemory": 225000375228,
+   "memory_gib": 209.55,
+   "network_baseline_gbps": 25.0,
+   "network_burst_gbps": null
+  },
+  "cache.m7g.large": {
+   "maxmemory": 6854542746,
+   "memory_gib": 6.38,
+   "network_baseline_gbps": 0.937,
+   "network_burst_gbps": 12.5
+  },
+  "cache.m7g.xlarge": {
+   "maxmemory": 13891921715,
+   "memory_gib": 12.93,
+   "network_baseline_gbps": 1.876,
+   "network_burst_gbps": 12.5
+  },
+  "cache.m7g.2xlarge": {
+   "maxmemory": 27966669210,
+   "memory_gib": 26.04,
+   "network_baseline_gbps": 3.75,
+   "network_burst_gbps": 15.0
+  },
+  "cache.m7g.4xlarge": {
+   "maxmemory": 56116178125,
+   "memory_gib": 52.26,
+   "network_baseline_gbps": 7.5,
+   "network_burst_gbps": 15.0
+  },
+  "cache.m7g.8xlarge": {
+   "maxmemory": 111325552312,
+   "memory_gib": 103.68,
+   "network_baseline_gbps": 15.0,
+   "network_burst_gbps": null
+  },
+  "cache.m7g.12xlarge": {
+   "maxmemory": 168715971994,
+   "memory_gib": 157.12,
+   "network_baseline_gbps": 22.5,
+   "network_burst_gbps": null
+  },
+  "cache.m7g.16xlarge": {
+   "maxmemory": 225000375228,
+   "memory_gib": 209.55,
+   "network_baseline_gbps": 30.0,
+   "network_burst_gbps": null
+  },
+  "cache.m8g.large": {
+   "maxmemory": 7294178820,
+   "memory_gib": 6.79,
+   "network_baseline_gbps": 0.937,
+   "network_burst_gbps": 12.5
+  },
+  "cache.m8g.xlarge": {
+   "maxmemory": 15222495510,
+   "memory_gib": 14.18,
+   "network_baseline_gbps": 1.875,
+   "network_burst_gbps": 12.5
+  },
+  "cache.m8g.2xlarge": {
+   "maxmemory": 31866224640,
+   "memory_gib": 29.68,
+   "network_baseline_gbps": 3.75,
+   "network_burst_gbps": 15.0
+  },
+  "cache.m8g.4xlarge": {
+   "maxmemory": 65856864256,
+   "memory_gib": 61.33,
+   "network_baseline_gbps": 7.5,
+   "network_burst_gbps": 15.0
+  },
+  "cache.m8g.8xlarge": {
+   "maxmemory": 133838143488,
+   "memory_gib": 124.65,
+   "network_baseline_gbps": 15.0,
+   "network_burst_gbps": null
+  },
+  "cache.m8g.12xlarge": {
+   "maxmemory": 201819422720,
+   "memory_gib": 187.96,
+   "network_baseline_gbps": 22.5,
+   "network_burst_gbps": null
+  },
+  "cache.m8g.16xlarge": {
+   "maxmemory": 269800701952,
+   "memory_gib": 251.27,
+   "network_baseline_gbps": 30.0,
+   "network_burst_gbps": null
+  },
+  "cache.r4.large": {
+   "maxmemory": 13201781556
+  },
+  "cache.r4.xlarge": {
+   "maxmemory": 26898228839
+  },
+  "cache.r4.2xlarge": {
+   "maxmemory": 54197537997
+  },
+  "cache.r4.4xlarge": {
+   "maxmemory": 108858546586
+  },
+  "cache.r4.8xlarge": {
+   "maxmemory": 218255432090
+  },
+  "cache.r4.16xlarge": {
+   "maxmemory": 437021573120
+  },
+  "cache.r5.large": {
+   "maxmemory": 14037181030,
+   "memory_gib": 13.07,
+   "network_baseline_gbps": 0.75,
+   "network_burst_gbps": 10.0
+  },
+  "cache.r5.xlarge": {
+   "maxmemory": 28261849702,
+   "memory_gib": 26.32,
+   "network_baseline_gbps": 1.25,
+   "network_burst_gbps": 10.0
+  },
+  "cache.r5.2xlarge": {
+   "maxmemory": 56711183565,
+   "memory_gib": 52.82,
+   "network_baseline_gbps": 2.5,
+   "network_burst_gbps": 10.0
+  },
+  "cache.r5.4xlarge": {
+   "maxmemory": 113609865216,
+   "memory_gib": 105.81,
+   "network_baseline_gbps": 5.0,
+   "network_burst_gbps": 10.0
+  },
+  "cache.r5.12xlarge": {
+   "maxmemory": 341206346547,
+   "memory_gib": 317.77,
+   "network_baseline_gbps": 12.0,
+   "network_burst_gbps": null
+  },
+  "cache.r5.24xlarge": {
+   "maxmemory": 682485973811,
+   "memory_gib": 635.61,
+   "network_baseline_gbps": 25.0,
+   "network_burst_gbps": null
+  },
+  "cache.r6g.large": {
+   "maxmemory": 14037181030,
+   "memory_gib": 13.07,
+   "network_baseline_gbps": 0.75,
+   "network_burst_gbps": 10.0
+  },
+  "cache.r6g.xlarge": {
+   "maxmemory": 28261849702,
+   "memory_gib": 26.32,
+   "network_baseline_gbps": 1.25,
+   "network_burst_gbps": 10.0
+  },
+  "cache.r6g.2xlarge": {
+   "maxmemory": 56711183565,
+   "memory_gib": 52.82,
+   "network_baseline_gbps": 2.5,
+   "network_burst_gbps": 10.0
+  },
+  "cache.r6g.4xlarge": {
+   "maxmemory": 113609865216,
+   "memory_gib": 105.81,
+   "network_baseline_gbps": 5.0,
+   "network_burst_gbps": 10.0
+  },
+  "cache.r6g.8xlarge": {
+   "maxmemory": 225000375228,
+   "memory_gib": 209.55,
+   "network_baseline_gbps": 12.0,
+   "network_burst_gbps": null
+  },
+  "cache.r6g.12xlarge": {
+   "maxmemory": 341206346547,
+   "memory_gib": 317.77,
+   "network_baseline_gbps": 20.0,
+   "network_burst_gbps": null
+  },
+  "cache.r6g.16xlarge": {
+   "maxmemory": 450000750456,
+   "memory_gib": 419.09,
+   "network_baseline_gbps": 25.0,
+   "network_burst_gbps": null
+  },
+  "cache.r6gd.xlarge": {
+   "maxmemory": 28261849702
+  },
+  "cache.r6gd.2xlarge": {
+   "maxmemory": 56711183565
+  },
+  "cache.r6gd.4xlarge": {
+   "maxmemory": 113609865216
+  },
+  "cache.r6gd.8xlarge": {
+   "maxmemory": 225000375228
+  },
+  "cache.r6gd.12xlarge": {
+   "maxmemory": 341206346547
+  },
+  "cache.r6gd.16xlarge": {
+   "maxmemory": 450000750456
+  },
+  "cache.r7gd.xlarge": {
+   "maxmemory": 31866224640
+  },
+  "cache.r7gd.2xlarge": {
+   "maxmemory": 65856864256
+  },
+  "cache.r7gd.4xlarge": {
+   "maxmemory": 133838143488
+  },
+  "cache.r7gd.8xlarge": {
+   "maxmemory": 269800701952
+  },
+  "cache.r7gd.12xlarge": {
+   "maxmemory": 405763260416
+  },
+  "cache.r7gd.16xlarge": {
+   "maxmemory": 541725818880
+  },
+  "cache.r8gd.xlarge": {
+   "maxmemory": 31866224640
+  },
+  "cache.r8gd.2xlarge": {
+   "maxmemory": 65856864256
+  },
+  "cache.r8gd.4xlarge": {
+   "maxmemory": 133838143488
+  },
+  "cache.r8gd.8xlarge": {
+   "maxmemory": 269800701952
+  },
+  "cache.r8gd.12xlarge": {
+   "maxmemory": 405763260416
+  },
+  "cache.r8gd.16xlarge": {
+   "maxmemory": 541725818880
+  },
+  "cache.r7g.large": {
+   "maxmemory": 14037181030,
+   "memory_gib": 13.07,
+   "network_baseline_gbps": 0.937,
+   "network_burst_gbps": 12.5
+  },
+  "cache.r7g.xlarge": {
+   "maxmemory": 28261849702,
+   "memory_gib": 26.32,
+   "network_baseline_gbps": 1.876,
+   "network_burst_gbps": 12.5
+  },
+  "cache.r7g.2xlarge": {
+   "maxmemory": 56711183565,
+   "memory_gib": 52.82,
+   "network_baseline_gbps": 3.75,
+   "network_burst_gbps": 15.0
+  },
+  "cache.r7g.4xlarge": {
+   "maxmemory": 113609865216,
+   "memory_gib": 105.81,
+   "network_baseline_gbps": 7.5,
+   "network_burst_gbps": 15.0
+  },
+  "cache.r7g.8xlarge": {
+   "maxmemory": 225000375228,
+   "memory_gib": 209.55,
+   "network_baseline_gbps": 15.0,
+   "network_burst_gbps": null
+  },
+  "cache.r7g.12xlarge": {
+   "maxmemory": 341206346547,
+   "memory_gib": 317.77,
+   "network_baseline_gbps": 22.5,
+   "network_burst_gbps": null
+  },
+  "cache.r7g.16xlarge": {
+   "maxmemory": 450000750456,
+   "memory_gib": 419.09,
+   "network_baseline_gbps": 30.0,
+   "network_burst_gbps": null
+  },
+  "cache.r8g.large": {
+   "maxmemory": 15222495510,
+   "memory_gib": 14.18,
+   "network_baseline_gbps": 0.937,
+   "network_burst_gbps": 12.5
+  },
+  "cache.r8g.xlarge": {
+   "maxmemory": 31866224640,
+   "memory_gib": 29.68,
+   "network_baseline_gbps": 1.875,
+   "network_burst_gbps": 12.5
+  },
+  "cache.r8g.2xlarge": {
+   "maxmemory": 65856864256,
+   "memory_gib": 61.33,
+   "network_baseline_gbps": 3.75,
+   "network_burst_gbps": 15.0
+  },
+  "cache.r8g.4xlarge": {
+   "maxmemory": 133838143488,
+   "memory_gib": 124.65,
+   "network_baseline_gbps": 7.5,
+   "network_burst_gbps": 15.0
+  },
+  "cache.r8g.8xlarge": {
+   "maxmemory": 269800701952,
+   "memory_gib": 251.27,
+   "network_baseline_gbps": 15.0,
+   "network_burst_gbps": null
+  },
+  "cache.r8g.12xlarge": {
+   "maxmemory": 405763260416,
+   "memory_gib": 377.9,
+   "network_baseline_gbps": 22.5,
+   "network_burst_gbps": null
+  },
+  "cache.r8g.16xlarge": {
+   "maxmemory": 541725818880,
+   "memory_gib": 504.52,
+   "network_baseline_gbps": 30.0,
+   "network_burst_gbps": null
+  },
+  "cache.c7gn.large": {
+   "maxmemory": 3317862236
+  },
+  "cache.c7gn.xlarge": {
+   "maxmemory": 6854542746
+  },
+  "cache.c7gn.2xlarge": {
+   "maxmemory": 13891921715
+  },
+  "cache.c7gn.4xlarge": {
+   "maxmemory": 27966669210
+  },
+  "cache.c7gn.8xlarge": {
+   "maxmemory": 56116178125
+  },
+  "cache.c7gn.12xlarge": {
+   "maxmemory": 84357985997
+  },
+  "cache.c7gn.16xlarge": {
+   "maxmemory": 113609865216
+  },
+  "cache.c8gn.large": {
+   "maxmemory": 3330020474
+  },
+  "cache.c8gn.xlarge": {
+   "maxmemory": 7294178820
+  },
+  "cache.c8gn.2xlarge": {
+   "maxmemory": 15222495510
+  },
+  "cache.c8gn.4xlarge": {
+   "maxmemory": 31866224640
+  },
+  "cache.c8gn.8xlarge": {
+   "maxmemory": 65856864256
+  },
+  "cache.c8gn.12xlarge": {
+   "maxmemory": 99847503872
+  },
+  "cache.c8gn.16xlarge": {
+   "maxmemory": 133838143488
+  }
+ }
+}

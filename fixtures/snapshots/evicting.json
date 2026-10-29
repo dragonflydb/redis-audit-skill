@@ -1,0 +1,517 @@
+{
+  "schema": "dfly.snapshot/v1",
+  "meta": {
+    "tool_version": "0.1.0",
+    "modes": [
+      "live"
+    ],
+    "captured_at": "2026-10-29T00:00:00.000Z",
+    "sample_s": 60,
+    "engine": "redis",
+    "version": "7.2.4",
+    "provider_hint": "self-hosted-or-unknown",
+    "warnings": [],
+    "workload": {
+      "class": "cache",
+      "evidence": [
+        "maxmemory-policy allkeys-lru only makes sense for a cache",
+        "95% of keys carry a TTL"
+      ]
+    }
+  },
+  "nodes": [
+    {
+      "id": "node-0",
+      "role": "master",
+      "t0": {
+        "engine": "redis",
+        "version": "7.2.4",
+        "mode": "standalone",
+        "uptime_s": 2592000,
+        "role": "master",
+        "cluster_enabled": false,
+        "memory": {
+          "used_memory": 1038090240,
+          "used_memory_rss": 1141899264,
+          "used_memory_peak": 1043333120,
+          "maxmemory": 1048576000,
+          "mem_not_counted_for_evict": 0,
+          "maxmemory_policy": "allkeys-lru"
+        },
+        "stats": {
+          "total_commands_processed": 1000000,
+          "total_connections_received": 1000,
+          "rejected_connections": 0,
+          "expired_keys": 0,
+          "evicted_keys": 0,
+          "keyspace_hits": 800000,
+          "keyspace_misses": 200000,
+          "sync_full": 1,
+          "sync_partial_err": 0
+        },
+        "clients": {
+          "connected_clients": 50,
+          "maxclients": 10000
+        },
+        "cpu": {
+          "used_cpu_sys_main_thread": 100,
+          "used_cpu_user_main_thread": 100
+        },
+        "replication": {
+          "connected_slaves": 0,
+          "master_repl_offset": 0,
+          "repl_backlog_size": 1048576,
+          "replicas": []
+        },
+        "persistence": {},
+        "keyspace": [
+          {
+            "db": "db0",
+            "keys": 200000,
+            "expires": 190000,
+            "avg_ttl": 0
+          }
+        ],
+        "commandstats": {
+          "get": {
+            "calls": 0,
+            "usec": 0,
+            "rejected_calls": 0,
+            "failed_calls": 0
+          },
+          "set": {
+            "calls": 0,
+            "usec": 0,
+            "rejected_calls": 0,
+            "failed_calls": 0
+          }
+        },
+        "errorstats": {},
+        "modules": []
+      },
+      "t1": {
+        "engine": "redis",
+        "version": "7.2.4",
+        "mode": "standalone",
+        "uptime_s": 2592000,
+        "role": "master",
+        "cluster_enabled": false,
+        "memory": {
+          "used_memory": 1038090240,
+          "used_memory_rss": 1141899264,
+          "used_memory_peak": 1043333120,
+          "maxmemory": 1048576000,
+          "mem_not_counted_for_evict": 0,
+          "maxmemory_policy": "allkeys-lru"
+        },
+        "stats": {
+          "total_commands_processed": 1120000,
+          "total_connections_received": 1010,
+          "rejected_connections": 0,
+          "expired_keys": 0,
+          "evicted_keys": 7200,
+          "keyspace_hits": 860000,
+          "keyspace_misses": 248000,
+          "sync_full": 1,
+          "sync_partial_err": 0
+        },
+        "clients": {
+          "connected_clients": 50,
+          "maxclients": 10000
+        },
+        "cpu": {
+          "used_cpu_sys_main_thread": 103.6,
+          "used_cpu_user_main_thread": 108.4
+        },
+        "replication": {
+          "connected_slaves": 0,
+          "master_repl_offset": 0,
+          "repl_backlog_size": 1048576,
+          "replicas": []
+        },
+        "persistence": {},
+        "keyspace": [
+          {
+            "db": "db0",
+            "keys": 200000,
+            "expires": 190000,
+            "avg_ttl": 0
+          }
+        ],
+        "commandstats": {
+          "get": {
+            "calls": 96000,
+            "usec": 768000,
+            "rejected_calls": 0,
+            "failed_calls": 0
+          },
+          "set": {
+            "calls": 24000,
+            "usec": 192000,
+            "rejected_calls": 0,
+            "failed_calls": 0
+          }
+        },
+        "errorstats": {},
+        "modules": []
+      },
+      "derived": {
+        "window_s": 60,
+        "ops_per_sec": 2000,
+        "evictions_per_sec": 120,
+        "expired_per_sec": 0,
+        "hit_rate_window": 0.5555555555555556,
+        "hit_rate_lifetime": 0.776173285198556,
+        "cpu_main_pct": 20,
+        "cpu_source": "main_thread",
+        "conn_churn_per_sec": 0.16666666666666666,
+        "rejected_connections_delta": 0,
+        "sync_full_delta": 0,
+        "sync_partial_err_delta": 0,
+        "oom_errors_delta": 0,
+        "used_pct_of_max": 99,
+        "evictable_pct_of_max": 99,
+        "keys_total": 200000,
+        "keys_with_ttl_pct": 95,
+        "replica_byte_lag": [],
+        "command_window": {
+          "get": {
+            "calls": 96000,
+            "usec_per_call": 8
+          },
+          "set": {
+            "calls": 24000,
+            "usec_per_call": 8
+          }
+        }
+      },
+      "extras": {
+        "t0": {
+          "slowlog_len": 0
+        },
+        "t1": {
+          "slowlog_len": 0
+        }
+      },
+      "probes": [
+        {
+          "command": "SLOWLOG LEN",
+          "status": "ok"
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "rule": "MEM-NEAR-MAX",
+      "basis": "sourced",
+      "sources": [
+        "https://samber.github.io/awesome-prometheus-alerts/rules/databases/redis/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.Redis.html",
+        "https://redis.io/docs/latest/develop/reference/eviction/"
+      ],
+      "status": "firing",
+      "severity": "warn",
+      "confidence": "confirmed_now",
+      "summary": "memory is at 99% of maxmemory",
+      "evidence": {
+        "used_pct": 99,
+        "limit_basis": "maxmemory",
+        "policy": "allkeys-lru",
+        "evictions_per_sec": 120
+      },
+      "caveat": "with an allkeys-* policy a cache sitting at its limit is the normal steady state; judge it with eviction rate and hit rate"
+    },
+    {
+      "rule": "MEM-EVICTING",
+      "basis": "sourced",
+      "sources": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.WhichShouldIMonitor.html",
+        "https://www.datadoghq.com/blog/how-to-monitor-redis-performance-metrics/",
+        "https://redis.io/docs/latest/develop/reference/eviction/"
+      ],
+      "status": "firing",
+      "severity": "warn",
+      "confidence": "confirmed_now",
+      "summary": "120 keys/s evicted during the sample",
+      "evidence": {
+        "evictions_per_sec": 120,
+        "policy": "allkeys-lru",
+        "hit_rate_window": 0.556,
+        "workload": "cache"
+      },
+      "caveat": "evictions are expected for an LRU cache; they are a bug for a queue or a primary store. Severity follows the workload class"
+    },
+    {
+      "rule": "MEM-OOM-WRITES",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/develop/reference/eviction/",
+        "https://redis.io/docs/latest/commands/info/"
+      ],
+      "status": "ok",
+      "confidence": "confirmed_now",
+      "summary": "no OOM errors or rejected calls during the sample"
+    },
+    {
+      "rule": "POLICY-MISMATCH",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/develop/reference/eviction/",
+        "https://docs.bullmq.io/guide/going-to-production",
+        "https://slack.engineering/scaling-slacks-job-queue/"
+      ],
+      "status": "ok",
+      "confidence": "snapshot_only",
+      "summary": "allkeys-lru fits a cache workload",
+      "evidence": {
+        "policy": "allkeys-lru",
+        "workload": "cache"
+      }
+    },
+    {
+      "rule": "TTL-COVERAGE",
+      "basis": "heuristic",
+      "sources": [
+        "https://gitlab.com/gitlab-com/gl-infra/scalability/-/issues/1854",
+        "https://redis.io/tutorials/redis-anti-patterns-every-developer-should-avoid/"
+      ],
+      "status": "ok",
+      "confidence": "snapshot_only",
+      "summary": "95% of keys have a TTL",
+      "evidence": {
+        "keys": 200000,
+        "keys_with_ttl_pct": 95,
+        "keys_without_ttl_pct": 5
+      }
+    },
+    {
+      "rule": "MEM-FRAG",
+      "basis": "sourced",
+      "sources": [
+        "https://raw.githubusercontent.com/redis/redis/unstable/src/object.c",
+        "https://redis.io/docs/latest/commands/info/",
+        "https://www.datadoghq.com/blog/how-to-monitor-redis-performance-metrics/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "fragmentation fields not reported"
+    },
+    {
+      "rule": "MEM-SWAP",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/commands/info/",
+        "https://www.datadoghq.com/blog/how-to-monitor-redis-performance-metrics/"
+      ],
+      "status": "ok",
+      "confidence": "confirmed_now",
+      "summary": "RSS is not below used memory"
+    },
+    {
+      "rule": "FORK-HEADROOM",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/admin/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/redis-memory-management.html",
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "needs rdb_last_cow_size and total_system_memory; cloud mode supplies node RAM and FreeableMemory"
+    },
+    {
+      "rule": "CPU-MAIN",
+      "basis": "sourced",
+      "sources": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.WhichShouldIMonitor.html",
+        "https://aws.amazon.com/blogs/database/monitoring-best-practices-with-amazon-elasticache-for-redis-using-amazon-cloudwatch/",
+        "https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/cache-best-practices-server-load"
+      ],
+      "status": "ok",
+      "confidence": "confirmed_now",
+      "summary": "main thread at 20% of a core",
+      "evidence": {
+        "cpu_pct_of_one_core": 20,
+        "source": "main_thread",
+        "window_s": 60
+      }
+    },
+    {
+      "rule": "CONN-NEAR-MAX",
+      "basis": "sourced",
+      "sources": [
+        "https://samber.github.io/awesome-prometheus-alerts/rules/databases/redis/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/ParameterGroups.Engine.html"
+      ],
+      "status": "ok",
+      "confidence": "confirmed_now",
+      "summary": "50 of 10000 connections used",
+      "evidence": {
+        "connected": 50,
+        "maxclients": 10000,
+        "used_pct": 0.5,
+        "rejected_delta": 0
+      }
+    },
+    {
+      "rule": "CONN-CHURN",
+      "basis": "heuristic",
+      "sources": [
+        "https://transloadit.com/blog/2025/09/us-east-redis-connection-exhaustion-post-mortem/",
+        "https://redis.io/tutorials/redis-anti-patterns-every-developer-should-avoid/"
+      ],
+      "status": "ok",
+      "confidence": "confirmed_now",
+      "summary": "connection turnover looks normal",
+      "evidence": {
+        "new_connections_per_sec": 0.2,
+        "connected": 50
+      }
+    },
+    {
+      "rule": "LAT-COMMANDS",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/",
+        "https://redis.io/tutorials/redis-anti-patterns-every-developer-should-avoid/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "per-command latency could not be judged: per-command histograms were not collected in this mode (offline files and cloud-only runs do not include them)",
+      "evidence": {}
+    },
+    {
+      "rule": "LAT-SLOWLOG",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/"
+      ],
+      "status": "ok",
+      "confidence": "confirmed_now",
+      "summary": "no new slow-log entries during the sample",
+      "evidence": {
+        "slowlog_len": 0
+      }
+    },
+    {
+      "rule": "LAT-FORK",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "no fork recorded, or the dataset is too small to judge"
+    },
+    {
+      "rule": "REPL-LAG",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/commands/info/",
+        "https://samber.github.io/awesome-prometheus-alerts/rules/databases/redis/",
+        "https://www.datadoghq.com/blog/how-to-monitor-redis-performance-metrics/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.Redis.html"
+      ],
+      "status": "ok",
+      "confidence": "confirmed_now",
+      "summary": "no replicas attached"
+    },
+    {
+      "rule": "EXPIRE-BACKLOG",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/commands/info/",
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/"
+      ],
+      "status": "insufficient_data",
+      "confidence": "snapshot_only",
+      "summary": "expired_time_cap_reached_count not reported"
+    },
+    {
+      "rule": "LUA-RISK",
+      "basis": "sourced",
+      "sources": [
+        "https://raw.githubusercontent.com/redis/redis/unstable/src/object.c",
+        "https://aws.amazon.com/blogs/database/monitoring-best-practices-with-amazon-elasticache-for-redis-using-amazon-cloudwatch/"
+      ],
+      "status": "ok",
+      "confidence": "snapshot_only",
+      "summary": "no scripting activity seen"
+    },
+    {
+      "rule": "CROSSSLOT",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/tutorials/redis-anti-patterns-every-developer-should-avoid/",
+        "https://redis.io/docs/latest/commands/info/"
+      ],
+      "status": "ok",
+      "confidence": "confirmed_now",
+      "summary": "no routing errors during the sample"
+    },
+    {
+      "rule": "CLUSTER-SKEW",
+      "basis": "heuristic",
+      "sources": [
+        "https://redis.io/tutorials/redis-anti-patterns-every-developer-should-avoid/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.Redis.html"
+      ],
+      "status": "ok",
+      "confidence": "snapshot_only",
+      "summary": "not a cluster"
+    },
+    {
+      "rule": "OVERSIZED",
+      "basis": "heuristic",
+      "sources": [
+        "https://aws.amazon.com/blogs/aws-cloud-financial-management/announcing-six-new-idle-resource-recommendations-in-aws-compute-optimizer/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/redis-memory-management.html"
+      ],
+      "status": "ok",
+      "confidence": "snapshot_only",
+      "summary": "peak memory since restart does not suggest the instance is oversized",
+      "evidence": {
+        "uptime_days": 30,
+        "peak_pct_of_maxmemory": 99.5,
+        "cpu_pct_now": 20,
+        "policy": "allkeys-lru"
+      }
+    },
+    {
+      "rule": "HEADROOM",
+      "basis": "sourced",
+      "sources": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.WhichShouldIMonitor.html",
+        "https://aws.amazon.com/blogs/database/monitoring-best-practices-with-amazon-elasticache-for-redis-using-amazon-cloudwatch/",
+        "https://samber.github.io/awesome-prometheus-alerts/rules/databases/redis/",
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/admin/"
+      ],
+      "status": "firing",
+      "severity": "high",
+      "confidence": "snapshot_only",
+      "summary": "memory breaks first: memory is already at its limit and evicting",
+      "evidence": {
+        "breaks_first": "memory",
+        "memory_used_pct": 100,
+        "cpu_used_pct": 20,
+        "connections_used_pct": 0.5,
+        "memory_fits_x": 1,
+        "cpu_fits_x": 5,
+        "connections_fits_x": ">50",
+        "network": "not measured (needs the node type and provider metrics: use --cloud aws|gcp|azure)",
+        "evidence_source": "one 60s sample window"
+      },
+      "caveat": "based on one sample window; network bandwidth, packet-rate limits and burst credits need provider metrics, and a quiet window understates peak load. Treat the multiples as estimates, not guarantees",
+      "plan": [
+        "Run this in a TEST environment sized like production and loaded with synthetic or anonymised data. Do not point it at production.",
+        "Baseline: today's load is about 2000 ops/s with a mix of about 1 write per 4 reads and ~256 bytes per value.",
+        "Generate load with memtier_benchmark, for example: memtier_benchmark -s <test-host> -p <port> --ratio=1:4 --data-size=256 --key-pattern=G:G --key-maximum=200000 -c 25 -t 4 --test-time=300",
+        "Step the offered load through 1x, 1.5x, 2x and 3x of 2000 ops/s (raise -c or -t, or use --rate-limiting) and run `dfly doctor --sample 60` against the test instance at each step.",
+        "Also grow the dataset toward 1.5x and 2x of the current key count: memory is expected to break first, so watch evictions_per_sec, hit_rate_window and any OOM errors.",
+        "Pass criteria: evictions stay at 0 (or hit rate stays above your target), main-thread CPU stays under 65%, p99 latency stays within your objective (re-run with --slo-ms), and no rejected connections."
+      ]
+    }
+  ],
+  "unavailable": []
+}

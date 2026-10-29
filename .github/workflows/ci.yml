@@ -1,0 +1,61 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check:skill        # skills/dfly/SKILL.md must match the CLI's flag tables
+      - run: npm test                   # unit tests; integration tests skip without their env vars
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npm run build
+      - name: Start Redis (requirepass), TLS-only Redis, 3-primary cluster, Sentinel, AWS emulator
+        run: |
+          {
+            scripts/it-redis.sh redis:7
+            scripts/it-tls.sh
+            scripts/it-cluster.sh
+            scripts/it-sentinel.sh
+            scripts/it-moto.sh
+          } | grep '^export ' | sed 's/^export //' >> "$GITHUB_ENV"
+      - run: npm test
+
+  versions:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: ["redis:6.2", "redis:7", "valkey/valkey:8"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npm run build
+      - run: |
+          scripts/it-redis.sh "${{ matrix.image }}" | grep '^export ' | sed 's/^export //' >> "$GITHUB_ENV"
+      - run: npx vitest run test/integration.test.ts

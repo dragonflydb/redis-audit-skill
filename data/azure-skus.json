@@ -1,0 +1,102 @@
+{
+ "_comment": "Verbatim from Microsoft Learn (read 2026-10-29): memory and maxclients from cache-configure; vCPU ('Shared' for C0 = null) and 'Expected network bandwidth (Mbps)' from cache-best-practices-performance, which labels those numbers 'older generation hardware' and 'not guaranteed, no SLA'. Premium memory is the per-shard size; P1-P5 can be clustered (shardCount). Azure Managed Redis size-to-SKU-name mapping and bandwidth are NOT stated in the docs, so no smaller-size suggestion is made for it.",
+ "source_date": "2026-10-29",
+ "azure_cache": {
+  "C0": {
+   "family": "C",
+   "capacity": 0,
+   "memory_gb": 0.25,
+   "vcpus": null,
+   "expected_network_mbps": 100,
+   "max_clients": 256
+  },
+  "C1": {
+   "family": "C",
+   "capacity": 1,
+   "memory_gb": 1,
+   "vcpus": 1,
+   "expected_network_mbps": 500,
+   "max_clients": 1000
+  },
+  "C2": {
+   "family": "C",
+   "capacity": 2,
+   "memory_gb": 2.5,
+   "vcpus": 2,
+   "expected_network_mbps": 500,
+   "max_clients": 2000
+  },
+  "C3": {
+   "family": "C",
+   "capacity": 3,
+   "memory_gb": 6,
+   "vcpus": 4,
+   "expected_network_mbps": 1000,
+   "max_clients": 5000
+  },
+  "C4": {
+   "family": "C",
+   "capacity": 4,
+   "memory_gb": 13,
+   "vcpus": 2,
+   "expected_network_mbps": 500,
+   "max_clients": 10000
+  },
+  "C5": {
+   "family": "C",
+   "capacity": 5,
+   "memory_gb": 26,
+   "vcpus": 4,
+   "expected_network_mbps": 1000,
+   "max_clients": 15000
+  },
+  "C6": {
+   "family": "C",
+   "capacity": 6,
+   "memory_gb": 53,
+   "vcpus": 8,
+   "expected_network_mbps": 2000,
+   "max_clients": 20000
+  },
+  "P1": {
+   "family": "P",
+   "capacity": 1,
+   "memory_gb": 6,
+   "vcpus": 2,
+   "expected_network_mbps": 1500,
+   "max_clients": 7500
+  },
+  "P2": {
+   "family": "P",
+   "capacity": 2,
+   "memory_gb": 13,
+   "vcpus": 4,
+   "expected_network_mbps": 3000,
+   "max_clients": 15000
+  },
+  "P3": {
+   "family": "P",
+   "capacity": 3,
+   "memory_gb": 26,
+   "vcpus": 4,
+   "expected_network_mbps": 3000,
+   "max_clients": 30000
+  },
+  "P4": {
+   "family": "P",
+   "capacity": 4,
+   "memory_gb": 53,
+   "vcpus": 8,
+   "expected_network_mbps": 6000,
+   "max_clients": 40000
+  },
+  "P5": {
+   "family": "P",
+   "capacity": 5,
+   "memory_gb": 120,
+   "vcpus": 32,
+   "expected_network_mbps": 6000,
+   "max_clients": 40000
+  }
+ }
+}

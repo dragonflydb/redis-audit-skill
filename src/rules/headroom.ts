@@ -1,0 +1,120 @@
+import { SRC } from "./sources.js";
+import { cpuPeak, hasHistory, loadNodes, peak, total } from "./cloud.js";
+import type { Outcome, Rule, RuleContext } from "./types.js";
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+interface Margin {
+  resource: "memory" | "cpu" | "connections" | "network";
+  used_pct: number;
+  /** how many times today's load (or data size, for memory) fits before the limit */
+  fits_x: number;
+}
+
+function loadPlan(c: RuleContext, first: Margin, hasNode: boolean): string[] {
+  const n = c.node;
+  const cw = hasNode ? n.derived.command_window : {};
+  const readCmds = ["get", "mget", "hget", "hgetall", "lrange", "smembers", "zrange", "exists", "ttl"];
+  const writeCmds = ["set", "setex", "mset", "hset", "lpush", "rpush", "sadd", "zadd", "incr", "expire", "del"];
+  const sum = (names: string[]) => names.reduce((s, k) => s + (cw[k]?.calls ?? 0), 0);
+  const reads = sum(readCmds);
+  const writes = sum(writeCmds);
+  const readsPerWrite = writes > 0 ? Math.max(1, Math.round(reads / writes)) : 10;
+  const ratio = `1:${readsPerWrite}`;
+  const keys = hasNode ? (n.derived.keys_total ?? 0) : 0;
+  const dataset = hasNode ? n.t1.memory.used_memory_dataset : undefined;
+  const size = keys > 0 && dataset ? Math.min(1_000_000, Math.max(16, Math.round(dataset / keys))) : 256;
+  const ops = hasNode ? Math.round(n.derived.ops_per_sec ?? 0) : 0;
+
+  return [
+    "Run this in a TEST environment sized like production and loaded with synthetic or anonymised data. Do not point it at production.",
+    ops > 0
+      ? `Baseline: today's load is about ${ops} ops/s with a mix of about 1 write per ${readsPerWrite} reads and ~${size} bytes per value.`
+      : "Baseline: dfly has no command mix for this instance (no INFO was read), so replace the ratio and value size below with your own. Run `dfly doctor --url ...` or `--from-file` to get them.",
+    `Generate load with memtier_benchmark, for example: memtier_benchmark -s <test-host> -p <port> --ratio=${ratio} --data-size=${size} --key-pattern=G:G --key-maximum=${Math.max(keys, 1000)} -c 25 -t 4 --test-time=300`,
+    `Step the offered load through 1x, 1.5x, 2x and 3x of ${ops > 0 ? `${ops} ops/s` : "your observed peak"} (raise -c or -t, or use --rate-limiting) and run \`dfly doctor --sample 60\` against the test instance at each step.`,
+    first.resource === "memory"
+      ? "Also grow the dataset toward 1.5x and 2x of the current key count: memory is expected to break first, so watch evictions_per_sec, hit_rate_window and any OOM errors."
+      : first.resource === "network"
+        ? "Network is expected to break first: watch the provider's bandwidth metrics (or your load generator's throughput) against the documented limit for the node or SKU, and stop at the first step where usage passes 65%."
+        : `${first.resource} is expected to break first: watch ${first.resource === "cpu" ? "cpu_main_pct" : "connected_clients against maxclients"} and stop at the first step where it passes 65%.`,
+    "Pass criteria: evictions stay at 0 (or hit rate stays above your target), main-thread CPU stays under 65%, p99 latency stays within your objective (re-run with --slo-ms), and no rejected connections.",
+  ];
+}
+
+export const headroomRule: Rule = {
+  id: "HEADROOM",
+  title: "What breaks first if traffic grows",
+  basis: "sourced",
+  sources: [SRC.awsMonitor, SRC.awsBlogMonitoring, SRC.promAlerts, SRC.adminDocs],
+  evaluate(c): Outcome {
+    const cloud = c.snapshot.cloud;
+    const useCloud = !!cloud && hasHistory(c);
+    const hasNode = c.snapshot.nodes.length > 0;
+    const d = c.node.derived;
+    const margins: Margin[] = [];
+
+    const memUsed = Math.max(d.used_pct_of_max ?? 0, d.evictable_pct_of_max ?? 0);
+    const evicting = (d.evictions_per_sec ?? 0) > 0 || (c.node.t1.stats.current_eviction_exceeded_time ?? 0) > 0;
+    if (useCloud) {
+      // Peaks over the provider's history, taken from the hottest primary.
+      const mem = peak(cloud!, "DatabaseMemoryUsageCountedForEvictPercentage") ?? peak(cloud!, "DatabaseMemoryUsagePercentage");
+      const cpu = cpuPeak(cloud!)?.value;
+      const net = Math.max(peak(cloud!, "NetworkBaselineUsageInPercentage") ?? 0, peak(cloud!, "NetworkBaselineUsageOutPercentage") ?? 0);
+      const ev = (total(cloud!, "Evictions") ?? 0) > 0;
+      if (mem !== undefined) margins.push({ resource: "memory", used_pct: ev ? 100 : mem, fits_x: ev ? 1 : 100 / Math.max(mem, 0.1) });
+      if (cpu !== undefined) margins.push({ resource: "cpu", used_pct: cpu, fits_x: 100 / Math.max(cpu, 0.1) });
+      if (net > 0) margins.push({ resource: "network", used_pct: net, fits_x: 100 / Math.max(net, 0.1) });
+      void loadNodes;
+    } else {
+      if (d.used_pct_of_max !== undefined) {
+        margins.push({ resource: "memory", used_pct: evicting ? 100 : memUsed, fits_x: evicting ? 1 : 100 / Math.max(memUsed, 0.1) });
+      }
+      if (d.cpu_main_pct !== undefined) {
+        margins.push({ resource: "cpu", used_pct: d.cpu_main_pct, fits_x: 100 / Math.max(d.cpu_main_pct, 0.1) });
+      }
+    }
+    const cl = c.node.t1.clients;
+    if (hasNode && cl.connected_clients !== undefined && cl.maxclients) {
+      const u = (cl.connected_clients / cl.maxclients) * 100;
+      margins.push({ resource: "connections", used_pct: u, fits_x: 100 / Math.max(u, 0.1) });
+    }
+
+    if (margins.length === 0) {
+      return { status: "insufficient_data", confidence: "snapshot_only", summary: "no memory, CPU or connection figures to compare" };
+    }
+
+    margins.sort((a, b) => a.fits_x - b.fits_x);
+    const first = margins[0];
+    const evidence: Record<string, string | number | boolean> = {
+      breaks_first: first.resource,
+      ...Object.fromEntries(margins.map((m) => [`${m.resource}_used_pct`, r1(m.used_pct)])),
+      ...Object.fromEntries(margins.map((m) => [`${m.resource}_fits_x`, m.fits_x > 50 ? ">50" : r1(m.fits_x)])),
+      network: margins.some((m) => m.resource === "network")
+        ? useCloud && cloud!.network_basis ? `from provider bandwidth metrics, relative to ${cloud!.network_basis}` : "from the provider's NetworkBaselineUsage metrics (peak)"
+        : useCloud ? `not measured for this provider/product (${cloud!.provider}): compare observed bandwidth with the documented limit yourself` : "not measured (needs the node type and provider metrics: use --cloud aws|gcp|azure)",
+      evidence_source: useCloud ? `provider metrics, ${cloud!.history_days} days, hottest primary` : `one ${d.window_s}s sample window`,
+    };
+
+    const memNote =
+      first.resource === "memory"
+        ? evicting
+          ? "memory is already at its limit and evicting"
+          : `memory grows with data, not traffic; at ${r1(first.used_pct)}% used it fits ${r1(first.fits_x)}x today's data`
+        : `${first.resource} fits about ${first.fits_x > 50 ? "50+" : r1(first.fits_x)}x today's load`;
+
+    const tight = first.fits_x < 1.5;
+    return {
+      status: tight ? "firing" : "ok",
+      severity: first.fits_x < 1.1 ? "high" : tight ? "warn" : "info",
+      confidence: useCloud ? "history_window" : "snapshot_only",
+      summary: `${first.resource} breaks first: ${memNote}`,
+      evidence,
+      caveat:
+        useCloud
+          ? "peaks are hourly maxima of the provider's per-minute metrics, so sub-minute bursts are not visible. Treat the multiples as estimates, not guarantees"
+          : "based on one sample window; network bandwidth, packet-rate limits and burst credits need provider metrics, and a quiet window understates peak load. Treat the multiples as estimates, not guarantees",
+      plan: loadPlan(c, first, hasNode),
+    };
+  },
+};
