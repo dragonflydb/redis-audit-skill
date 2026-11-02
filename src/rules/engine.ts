@@ -13,8 +13,11 @@ import { classifyWorkload } from "./workload.js";
 /** Rules that compare two reads. With one read they must say so instead of reporting "nothing happened". */
 const NEEDS_TWO_READS = new Set([
   "MEM-EVICTING", "MEM-OOM-WRITES", "CPU-MAIN", "CONN-CHURN", "LAT-COMMANDS", "LAT-SLOWLOG",
-  "EXPIRE-BACKLOG", "CROSSSLOT", "LUA-RISK", "LAT-FORK",
+  "EXPIRE-BACKLOG", "CROSSSLOT", "LUA-RISK", "LAT-FORK", "CACHE-HIT-RATE",
 ]);
+
+/** Findings about the key mix or hit rate can reflect a fresh start rather than steady state. */
+const YOUNG_SENSITIVE = new Set(["TTL-COVERAGE", "CACHE-HIT-RATE", "MEM-FRAG"]);
 
 export const ALL_RULES: Rule[] = [...RULES, headroomRule, ...CLOUD_RULES];
 
@@ -53,6 +56,12 @@ export function evaluate(snapshot: Snapshot, overrides: Partial<Thresholds> = {}
               confidence: "snapshot_only" as const,
               summary: "no INFO was read (cloud mode only): add --url/--profile or --from-file to include server-level detail",
             }
+          : node.derived.counters_reset && NEEDS_TWO_READS.has(rule.id)
+          ? {
+              status: "insufficient_data" as const,
+              confidence: "snapshot_only" as const,
+              summary: "the server restarted, failed over or had its stats reset during the sample, so no rate is valid; run `dfly doctor` again",
+            }
           : node.derived.single_sample && NEEDS_TWO_READS.has(rule.id)
           ? {
               status: "insufficient_data" as const,
@@ -66,6 +75,10 @@ export function evaluate(snapshot: Snapshot, overrides: Partial<Thresholds> = {}
         confidence: "snapshot_only" as const,
         summary: "this rule could not run on the data collected",
       };
+    }
+    const up = node.t1.uptime_s;
+    if (!noInfo && outcome.status === "firing" && YOUNG_SENSITIVE.has(rule.id) && up !== undefined && up < t.young_instance_s) {
+      outcome = { ...outcome, caveat: `${outcome.caveat ? `${outcome.caveat}. ` : ""}This instance has been up only ${Math.round(up)}s: the key mix and hit rate may reflect a fresh start or warm-up, not steady state. Re-run later before acting` };
     }
     return { rule: rule.id, ...(multi && rule.scope !== "cluster" && rule.scope !== "cloud" ? { node: node.id } : {}), basis: rule.basis, sources: rule.sources, ...outcome };
   };

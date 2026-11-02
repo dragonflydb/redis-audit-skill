@@ -234,7 +234,7 @@ export async function collectGcp(opts: GcpOptions): Promise<{ data: CloudData; i
 
   // 3. metrics: hourly buckets over the window
   const end = new Date();
-  end.setMinutes(0, 0, 0);
+  end.setUTCMinutes(0, 0, 0);
   const start = new Date(end.getTime() - opts.days * 86400_000);
   const base = h.monitoring;
   const resFilter = `resource.type = ${q(def.resourceType)} AND resource.labels.${def.idLabel} = ${q(opts.instance)} AND resource.labels.${def.locLabel} = ${q(opts.location)}`;

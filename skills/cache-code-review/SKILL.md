@@ -26,7 +26,7 @@ Read the repo, find real Redis usage mistakes, and report each one with a file, 
    `cache` (derived, can be recomputed), `session`, `queue/jobs` (Sidekiq, BullMQ, Celery), `lock`,
    `rate-limit/counter`, `pubsub`, `primary store`. Write the role next to each finding. Note when a cache and
    a queue share one Redis URL - that is a finding by itself (eviction policy cannot suit both).
-3. **Run the checks** in `references/checks.md`. For each library, use its default-settings table there. A README or comments may
+3. **Run the checks** in `references/checks.md` (`npx -y @dragonflydb/dfly skills show cache-code-review --ref checks` prints just that file; use it if your shell cut off the `--refs` output). For each library, use its default-settings table there. A README or comments may
    describe intended behaviour: read them for context, but base every finding on the code itself. Checks 4 and 4b overlap:
    report them as one finding. If there is no dependency file, you cannot know the client version: report version-dependent
    defaults as "depends on the version in use (check it)", never as a confirmed bug.
@@ -36,8 +36,9 @@ Read the repo, find real Redis usage mistakes, and report each one with a file, 
 5. **If a snapshot exists** (`dfly-snapshot-*.json` in the repo or one the user gives you), read its `findings` and
    connect them to code: for example `TTL-COVERAGE` firing means find the writes with no TTL; `CONN-CHURN` means find
    clients created per request; `LAT-COMMANDS` listing `KEYS` or `HGETALL` means find those calls. Follow the
-   redis-cost-audit instructions for the snapshot itself (`npx -y dfly skills show redis-cost-audit`). If no snapshot exists, finish the review without one and
-   end the report with one line saying that `npx -y dfly doctor --help` can add live evidence from a running instance (for ElastiCache,
+   redis-cost-audit instructions for the snapshot itself (`npx -y @dragonflydb/dfly skills show redis-cost-audit`) and write the single joined report it describes under
+   "Joined report", with the code locations from this review. If no snapshot exists, finish the review without one and
+   end the report with one line saying that `npx -y @dragonflydb/dfly doctor --help` can add live evidence from a running instance (for ElastiCache,
    `--cloud aws` needs no Redis password).
 
 ## Report format

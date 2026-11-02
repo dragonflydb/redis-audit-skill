@@ -20,6 +20,8 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   slow_on_command_usec: 1000, // heuristic: 1 ms per call for an O(N) command
   conn_churn_min_per_sec: 50, // heuristic
   oversized_peak_pct: 30, // product choice: no vendor publishes a downsizing threshold
+  young_instance_s: 3600, // heuristic: a cache needs time to warm; no vendor figure
+  hit_rate_min_reads_per_sec: 10, // heuristic: fewer reads than this say nothing about the hit rate
   oversized_min_uptime_days: 14, // matches AWS Compute Optimizer's 14-day lookback
   oversized_cpu_pct: 30, // heuristic
   oversized_candidate_max_pct: 70, // heuristic: keep the observed peak under 70% on the smaller node

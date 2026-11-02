@@ -30,7 +30,7 @@ export async function iamAuth(o: IamAuthOptions): Promise<IamAuth> {
       cp = await import("@aws-sdk/credential-providers");
     } catch {
       throw new CollectError("profile credentials need the AWS credential provider package", "CLOUD_SDK_MISSING", [
-        "npx -y -p @aws-sdk/credential-providers -p dfly dfly doctor --aws-iam ...",
+        "npx -y -p @aws-sdk/credential-providers -p @dragonflydb/dfly dfly doctor --aws-iam ...",
         "or export AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_SESSION_TOKEN and omit --aws-profile",
       ]);
     }

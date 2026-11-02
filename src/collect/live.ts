@@ -5,6 +5,16 @@ import type { NodeSample, Probe, ProbeStatus } from "../snapshot/schema.js";
 import { classifyError, RedisError, RespClient, safeConnectError, type Reply } from "../redis/resp.js";
 import type { Resolved } from "../redis/credentials.js";
 
+/** Redis, Valkey and ElastiCache all refuse a new connection with this text once maxclients is reached. */
+const isMaxClients = (message: string) => /max number of clients reached/i.test(message);
+
+function maxClientsError(): CollectError {
+  return new CollectError("the server is at its connection limit (maxclients) and refused this connection", "MAX_CLIENTS", [
+    "this is itself a finding: every connection slot is in use, so the instance is out of connections",
+    "close or free one connection (or raise maxclients briefly), then run `dfly doctor` again",
+  ]);
+}
+
 export class CollectError extends Error {
   constructor(
     message: string,
@@ -126,6 +136,8 @@ export async function openClient(opts: LiveOptions): Promise<Opened> {
         const c = classifyError(r.message);
         if (/without any password configured|no password is set/i.test(r.message)) {
           auth_not_required = true;
+        } else if (isMaxClients(r.message)) {
+          throw maxClientsError();
         } else if (c === "auth_failed" || c === "denied") {
           throw new CollectError("authentication failed", "AUTH_FAILED", [
             "check the username and password; for ElastiCache IAM the token expires after 15 minutes",
@@ -138,6 +150,7 @@ export async function openClient(opts: LiveOptions): Promise<Opened> {
     const ping0 = Date.now();
     const ping = await client.send(["PING"]);
     if (ping instanceof RedisError) {
+      if (isMaxClients(ping.message)) throw maxClientsError();
       if (classifyError(ping.message) === "auth_required") {
         throw new CollectError("the server requires authentication", "AUTH_REQUIRED", [
           "REDIS_URL=redis://:<password>@host:6379 dfly doctor",
@@ -181,6 +194,7 @@ export async function collectLive(opts: LiveOptions): Promise<NodeCollection> {
     return r;
   };
 
+  let firstReadDone = false;
   try {
     const rtt = rtt_ms;
 
@@ -219,6 +233,7 @@ export async function collectLive(opts: LiveOptions): Promise<NodeCollection> {
 
     log(`sampling for ${opts.sampleS}s (read-only; ${probes.length} probes so far)`);
     const a = await readOnce(true);
+    firstReadDone = true;
     const start = Date.now();
     await sleep(opts.sampleS * 1000);
     const b = await readOnce(false);
@@ -226,8 +241,16 @@ export async function collectLive(opts: LiveOptions): Promise<NodeCollection> {
     return { t0: a.sample, t1: b.sample, window_s, extras0: a.extras, extras1: b.extras, probes, auth_not_required };
   } catch (e) {
     if (e instanceof CollectError) throw e;
-    // The socket died after connecting (for example a plain-text client talking to a TLS port).
     const reason = (e as { code?: string }).code === "TIMEOUT" ? "TIMEOUT" : "CONNECTION_LOST";
+    if (firstReadDone) {
+      // The first read worked, so this is not a TLS or auth problem: the server went away or dropped an idle connection mid-sample.
+      throw new CollectError(
+        reason === "TIMEOUT" ? "the server stopped answering during the sample" : "the server closed the connection during the sample",
+        reason,
+        ["the server may have restarted, failed over, or closed an idle connection: run `dfly doctor` again", "if it repeats with a long window, try a shorter one (--sample 30)"],
+      );
+    }
+    // The socket died right after connecting (for example a plain-text client talking to a TLS port).
     throw new CollectError(
       reason === "TIMEOUT" ? "the server stopped answering" : "the connection was closed by the server",
       reason,

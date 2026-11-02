@@ -170,7 +170,7 @@ export async function collectAzure(opts: AzureOptions): Promise<{ data: CloudDat
 
   // 2. metrics: hourly buckets
   const end = new Date();
-  end.setMinutes(0, 0, 0);
+  end.setUTCMinutes(0, 0, 0);
   const start = new Date(end.getTime() - opts.days * 86400_000);
   const clustered = isCache && shards > 1;
   const P = clustered ? "all" : "";

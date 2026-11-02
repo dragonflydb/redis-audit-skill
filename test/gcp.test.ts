@@ -75,6 +75,20 @@ describe("Memorystore for Redis (instance)", () => {
     }
   });
 
+  it("keeps a full 14 days of history in a timezone with a half-hour offset", async () => {
+    // Cloud Monitoring buckets are UTC-aligned. Flooring "now" to a LOCAL hour shifted the window by 30 minutes in India, Newfoundland and
+    // similar zones, so a genuinely 14-day-old instance read as 13.9 days and OVERSIZED said there was too little history.
+    const prev = process.env.TZ;
+    process.env.TZ = "Asia/Kolkata";
+    try {
+      const { data } = await run({ profile: "oversized" }, "my-redis");
+      expect(data.history_days).toBeGreaterThanOrEqual(14);
+    } finally {
+      if (prev === undefined) delete process.env.TZ;
+      else process.env.TZ = prev;
+    }
+  });
+
   it("oversized: names a smaller same-tier size the peak fits on, without a cost figure", async () => {
     const { data } = await run({ profile: "oversized" }, "my-redis");
     const o = f(analyse(data), "OVERSIZED");

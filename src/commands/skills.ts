@@ -12,6 +12,7 @@ const FLAGS: FlagSpecs = {
   format: { type: "string", desc: "skill (default: SKILL.md directories) | agents-md (short pointer block in AGENTS.md or --file) | cursor-rule (.cursor/rules/dfly.mdc)" },
   file: { type: "string", desc: "with --format agents-md: the instruction file to write (default AGENTS.md; e.g. GEMINI.md, CONVENTIONS.md, .github/copilot-instructions.md)" },
   refs: { type: "boolean", desc: "with `show`: also print the skill's reference files" },
+  ref: { type: "string", desc: "with `show`: print only one reference file, e.g. --ref checks (use when a shell truncates long output)" },
   dir: { type: "string", desc: "install into this skills directory instead (for agents other than Claude Code)" },
 };
 
@@ -21,7 +22,7 @@ Works with any agent that can run a shell command: 'dfly skills show <name>' pri
 
 usage:
   dfly skills                          list bundled skills and where they are installed
-  dfly skills show <name> [--refs]     print a skill's instructions (and reference files) to stdout
+  dfly skills show <name> [--refs|--ref <file>]  print a skill's instructions (all reference files, or one) to stdout
   dfly skills install [<name>...]      copy skills (all if none named); re-running is a no-op
   dfly skills uninstall [<name>...]    remove skills dfly installed
 
@@ -74,7 +75,7 @@ export function skillsCommand(args: string[]): Record<string, unknown> {
   const pathSource = flags.dir ? "custom" : AGENT_TARGETS[agent].source;
   const bundled = listBundled();
   if (bundled.length === 0) {
-    throw new AxiError("no bundled skills found next to this install", "SKILLS_MISSING", ["reinstall dfly: npx -y dfly@latest skills install"]);
+    throw new AxiError("no bundled skills found next to this install", "SKILLS_MISSING", ["reinstall dfly: npx -y @dragonflydb/dfly@latest skills install"]);
   }
 
   if (sub === "list") {
@@ -105,7 +106,10 @@ export function skillsCommand(args: string[]): Record<string, unknown> {
 }
 
 function showSkill(args: string[]): Record<string, unknown> {
-  const { flags, positionals } = parseFlags("skills show", args, { refs: { type: "boolean", desc: "also print reference files" } });
+  const { flags, positionals } = parseFlags("skills show", args, {
+    refs: { type: "boolean", desc: "also print reference files" },
+    ref: { type: "string", desc: "print only this reference file (name without .md); use it when a shell truncates long output" },
+  });
   const bundled = listBundled();
   const name = positionals[0];
   if (!name) {
@@ -115,6 +119,15 @@ function showSkill(args: string[]): Record<string, unknown> {
     throw new AxiError(`unknown skill: ${name}`, "VALIDATION_ERROR", [`available: ${bundled.join(", ")}`]);
   }
   const dir = join(bundledSkillsDir(), name);
+  if (typeof flags.ref === "string") {
+    const refDir = join(dir, "references");
+    const have = existsSync(refDir) ? readdirSync(refDir).filter((f) => f.endsWith(".md")).map((f) => f.replace(/\.md$/, "")) : [];
+    const want = flags.ref.replace(/\.md$/, "");
+    if (!have.includes(want)) throw new AxiError(`${name} has no reference named ${flags.ref}`, "VALIDATION_ERROR", [have.length ? `available: ${have.join(", ")}` : `${name} has no references`]);
+    const text = readFileSync(join(refDir, `${want}.md`), "utf8");
+    process.stdout.write(text.endsWith("\n") ? text : `${text}\n`);
+    return {};
+  }
   let out = readFileSync(join(dir, "SKILL.md"), "utf8");
   if (flags.refs) {
     const refDir = join(dir, "references");

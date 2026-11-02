@@ -12,11 +12,11 @@ export const END = "<!-- dfly:end -->";
 
 export const POINTER_BODY = `## Redis / Valkey / ElastiCache review (dfly)
 When asked to review how this project uses Redis or a cache, to check whether a running Redis/ElastiCache/Memorystore/Azure cache is the right size or can take more traffic, or to check Dragonfly compatibility, do not improvise: load the instructions with a shell command and follow them.
-- Code review: \`npx -y dfly skills show cache-code-review --refs\`
-- Explain a snapshot, sizing, headroom: \`npx -y dfly skills show redis-cost-audit\`
-- Dragonfly compatibility check: \`npx -y dfly skills show dragonfly-migration-check --refs\`
-- How to use the CLI: \`npx -y dfly skills show dfly\`
-Rules: never ask the user for a Redis password or API key, never run anything against production on your own, and never edit production configuration. If your sandbox blocks network access, install once with \`npm i -g dfly\` and run \`dfly ...\` instead of \`npx -y dfly ...\`.`;
+- Code review: \`npx -y @dragonflydb/dfly skills show cache-code-review --refs\`
+- Explain a snapshot, sizing, headroom: \`npx -y @dragonflydb/dfly skills show redis-cost-audit\`
+- Dragonfly compatibility check: \`npx -y @dragonflydb/dfly skills show dragonfly-migration-check --refs\`
+- How to use the CLI: \`npx -y @dragonflydb/dfly skills show dfly\`
+Rules: never ask the user for a Redis password or API key, never run anything against production on your own, and never edit production configuration. If your sandbox blocks network access, install once with \`npm i -g @dragonflydb/dfly\` and run \`dfly ...\` instead of \`npx -y @dragonflydb/dfly ...\`.`;
 
 export const block = () => `${BEGIN}\n${POINTER_BODY}\n${END}\n`;
 

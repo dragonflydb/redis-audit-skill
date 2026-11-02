@@ -4,10 +4,14 @@ export interface Derived {
   window_s: number;
   /** true when only one read exists (offline INFO dump): no rate can be computed */
   single_sample?: boolean;
+  /** a restart, failover to another instance or CONFIG RESETSTAT happened between the two reads: no rate is valid */
+  counters_reset?: boolean;
   ops_per_sec?: number;
   evictions_per_sec?: number;
   expired_per_sec?: number;
   hit_rate_window?: number;
+  /** keyspace hits + misses per second in the window */
+  reads_per_sec?: number;
   hit_rate_lifetime?: number;
   net_in_bytes_per_sec?: number;
   net_out_bytes_per_sec?: number;
@@ -28,11 +32,23 @@ export interface Derived {
 }
 
 const d = (a?: number, b?: number): number | undefined => (a === undefined || b === undefined ? undefined : b - a);
+/** Lifetime counters only ever grow. If one shrank, or uptime did, the server restarted, failed over or had its stats reset. */
+const MONOTONIC = ["total_commands_processed", "total_connections_received", "total_net_input_bytes", "total_net_output_bytes", "evicted_keys", "expired_keys", "keyspace_hits", "keyspace_misses"] as const;
+function countersWentBackwards(t0: NodeSample, t1: NodeSample): boolean {
+  if (t0.uptime_s !== undefined && t1.uptime_s !== undefined && t1.uptime_s < t0.uptime_s) return true;
+  return MONOTONIC.some((k) => {
+    const a = t0.stats[k];
+    const b = t1.stats[k];
+    return a !== undefined && b !== undefined && b < a;
+  });
+}
+
 const rate = (delta: number | undefined, s: number) => (delta === undefined || s <= 0 ? undefined : delta / s);
 
 /** Rates always come from two reads. Lifetime counters are reported but never drive a verdict. */
 export function derive(t0: NodeSample, t1: NodeSample, windowS: number): Derived {
   if (windowS <= 0) return deriveStatic(t1);
+  if (countersWentBackwards(t0, t1)) return { ...deriveStatic(t1), window_s: windowS, counters_reset: true };
   const hits = d(t0.stats.keyspace_hits, t1.stats.keyspace_hits);
   const misses = d(t0.stats.keyspace_misses, t1.stats.keyspace_misses);
   const lifeHits = t1.stats.keyspace_hits;
@@ -45,7 +61,8 @@ export function derive(t0: NodeSample, t1: NodeSample, windowS: number): Derived
   let cpu: number | undefined;
   let cpuSource: Derived["cpu_source"];
   if (mainSys !== undefined && mainUser !== undefined) {
-    cpu = ((mainSys + mainUser) / windowS) * 100;
+    // one thread cannot use more than a core: anything above 100 is timing skew between the two reads
+    cpu = Math.min(100, ((mainSys + mainUser) / windowS) * 100);
     cpuSource = "main_thread";
   } else if (procSys !== undefined && procUser !== undefined) {
     cpu = ((procSys + procUser) / windowS) * 100;
@@ -80,6 +97,7 @@ export function derive(t0: NodeSample, t1: NodeSample, windowS: number): Derived
     ops_per_sec: rate(d(t0.stats.total_commands_processed, t1.stats.total_commands_processed), windowS),
     evictions_per_sec: rate(d(t0.stats.evicted_keys, t1.stats.evicted_keys), windowS),
     expired_per_sec: rate(d(t0.stats.expired_keys, t1.stats.expired_keys), windowS),
+    reads_per_sec: hits !== undefined && misses !== undefined ? rate(hits + misses, windowS) : undefined,
     hit_rate_window: hits !== undefined && misses !== undefined && hits + misses > 0 ? hits / (hits + misses) : undefined,
     hit_rate_lifetime:
       lifeHits !== undefined && lifeMisses !== undefined && lifeHits + lifeMisses > 0

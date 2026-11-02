@@ -58,6 +58,10 @@ export interface Thresholds {
   conn_churn_min_per_sec: number;
   oversized_peak_pct: number;
   oversized_min_uptime_days: number;
+  /** below this uptime, key mix and hit rate may only reflect a fresh start */
+  young_instance_s: number;
+  /** hit rate below this on a cache, with real read traffic, means the cache is not serving reads */
+  hit_rate_min_reads_per_sec: number;
   /** peak engine CPU below this counts as idle enough to consider a smaller node (cloud history) */
   oversized_cpu_pct: number;
   /** the observed peak must fit on the smaller node below this memory/network percentage */

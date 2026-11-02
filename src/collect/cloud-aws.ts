@@ -68,8 +68,8 @@ export async function loadSdk() {
     return { ec, cw, cp };
   } catch {
     throw new CollectError("the AWS SDK packages are not installed", "CLOUD_SDK_MISSING", [
-      `npx -y ${SDK_PACKAGES.map((p) => `-p ${p}`).join(" ")} -p dfly dfly doctor --cloud aws ...`,
-      `or: npm i -g dfly ${SDK_PACKAGES.join(" ")}`,
+      `npx -y ${SDK_PACKAGES.map((p) => `-p ${p}`).join(" ")} -p @dragonflydb/dfly dfly doctor --cloud aws ...`,
+      `or: npm i -g @dragonflydb/dfly ${SDK_PACKAGES.join(" ")}`,
     ]);
   }
 }
@@ -188,7 +188,7 @@ export async function collectAws(opts: AwsOptions): Promise<{ data: CloudData; i
 
     // 3. CloudWatch, per node: hourly buckets over the window
     const end = new Date();
-    end.setMinutes(0, 0, 0);
+    end.setUTCMinutes(0, 0, 0);
     const start = new Date(end.getTime() - opts.days * 86400_000);
     const nodes: CloudNode[] = members.map((m, i) => ({ id: `node-${i}`, role: m.role, shard: m.shard, metrics: {} }));
     log(`reading ${opts.days} days of CloudWatch for ${members.length} node(s)`);

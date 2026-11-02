@@ -1,5 +1,5 @@
 {
-  "name": "dfly",
+  "name": "@dragonflydb/dfly",
   "version": "0.1.0",
   "description": "Dragonfly CLI: read-only evaluation of existing Redis, Valkey and ElastiCache deployments",
   "type": "module",

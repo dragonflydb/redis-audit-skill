@@ -12,12 +12,12 @@ them with their evidence and caveats. You do not add verdicts, and you do not in
 
 - **No snapshot, no report.** If you were not given a `dfly-snapshot-*.json` (or one is not in the working directory),
   say so and stop. Reply with only this, adjusted to what the user told you:
-  - how to collect one safely: `npx -y dfly doctor --help` (read-only; no keys, values or passwords are saved). If they
+  - how to collect one safely: `npx -y @dragonflydb/dfly doctor --help` (read-only; no keys, values or passwords are saved). If they
     mentioned a managed service, name the no-password route first, because it reads the node type and 14 days of metrics with
     their own cloud login, which is also what a firm "oversized" verdict needs:
-    **ElastiCache/AWS** `npx -y dfly doctor --cloud aws --replication-group <id> --region <r>`;
-    **Memorystore/GCP** `npx -y dfly doctor --cloud gcp --project <p> --location <region> --instance <id>`;
-    **Azure Cache for Redis / Managed Redis** `npx -y dfly doctor --cloud azure --azure-resource-id <arm id>`. The id is in the ElastiCache console, or `aws elasticache describe-replication-groups
+    **ElastiCache/AWS** `npx -y @dragonflydb/dfly doctor --cloud aws --replication-group <id> --region <r>`;
+    **Memorystore/GCP** `npx -y @dragonflydb/dfly doctor --cloud gcp --project <p> --location <region> --instance <id>`;
+    **Azure Cache for Redis / Managed Redis** `npx -y @dragonflydb/dfly doctor --cloud azure --azure-resource-id <arm id>`. The id is in the ElastiCache console, or `aws elasticache describe-replication-groups
     --query 'ReplicationGroups[].ReplicationGroupId'`; do not guess it from the endpoint host name.
   - if the user pasted a **password or connection string with a password**, say you will not use it and recommend rotating it,
     since it is now in this conversation. Do not connect, and do not repeat the secret back.
@@ -46,7 +46,8 @@ them with their evidence and caveats. You do not add verdicts, and you do not in
 read with `--all-nodes` name `node-0..N`); one without applies to the whole instance. Also useful: `meta.workload` (cache / queue / mixed / unknown,
 with the evidence used), `nodes[0].derived` (rates over the sample window), `nodes[0].t1` (the allowlisted server
 values), `unavailable[]` (commands the server or provider blocked).
-`dfly doctor view <file>` prints the same summary; `--full` prints everything.
+`dfly doctor view <file>` prints the same summary as `dfly doctor` (including `load_plan` when `HEADROOM` fires, both hit rates, and uptime); `--full` prints everything.
+If the summary has `young_instance:` the server was started recently (under an hour): key mix and hit rate may reflect a fresh start. Say so, call those findings unconfirmed, and recommend a re-run later. Do not state them as steady-state facts.
 
 Map the four questions to rule ids:
 
@@ -84,7 +85,7 @@ Headroom
 - What breaks first: <resource from HEADROOM evidence.breaks_first> — <how far from the limit; use the fits_x values as
   rough multiples and say they come from a single window>
 - Not measured: network bandwidth and packet limits (needs the node type and provider metrics).
-- Load plan (run in a TEST environment; this skill does not run it): <the HEADROOM finding's plan[], verbatim steps>
+- Load plan (run in a TEST environment; this skill does not run it): <the HEADROOM finding's plan[], verbatim steps; the same list is `load_plan` in `dfly doctor view`>
 
 Next step: <only if something is firing: a benchmark against a test instance, or a specific code check with the
 cache-code-review skill. Otherwise: say nothing needs doing.>
@@ -101,7 +102,9 @@ cache-code-review skill. Otherwise: say nothing needs doing.>
   metric history) is too young for the peak to mean anything. Never turn "smaller node" into a dollar figure.
 - **Evicting.** Eviction is normal for a cache and a bug for a queue or primary store. Always state the workload class
   and policy next to the eviction rate, and the hit rate over the window. Under an `allkeys-*` policy a cache sitting at its
-  limit is the steady state; the question is whether hit rate and latency are acceptable.
+  limit is the steady state; the question is whether hit rate and latency are acceptable. `CACHE-HIT-RATE` answers the hit-rate half:
+  if it fires together with `MEM-EVICTING`, say the cache is full and still missing most reads, so more memory is not the first fix. Quote its caveat (reads never cached, TTL too short, fresh start)
+  and send the user to the code review. Do not invent a verdict beyond the finding.
 - **Headroom.** Memory grows with data, not traffic; CPU and connections scale with traffic. If memory breaks first,
   say that adding traffic is not the first problem, data growth or eviction is. If CPU breaks first, note that
   command execution uses one core regardless of vCPU count.
@@ -118,5 +121,18 @@ cache-code-review skill. Otherwise: say nothing needs doing.>
 - If the snapshot came from a single read with no rates (offline `INFO` file), say rate-based findings are
   `insufficient_data`.
 
-If a code review is also available, connect it: `TTL-COVERAGE` firing -> the cache-code-review instructions (`npx -y dfly skills show cache-code-review --refs`) find the writes
+## Joined report (snapshot + code)
+
+When both a snapshot and a code review exist, write ONE report, not two: the Report above first (with the verdict), then a section
+`Where the code causes it` with one entry per firing finding that code explains:
+
+```
+<RULE-ID> -> <path>:<line>  <what the code does>  -> <fix>
+```
+
+Pairs: `TTL-COVERAGE` -> writes with no TTL; `CONN-CHURN` -> client or pool built per request; `CACHE-HIT-RATE` -> keys read but never
+written, or too short a TTL; `LAT-COMMANDS` -> the KEYS/HGETALL/SMEMBERS call; `MEM-EVICTING` -> unbounded key growth. Code findings with no matching
+snapshot rule go under `Other code findings`. End with the headroom load plan and the next step. Do not repeat the same evidence twice.
+
+If a code review is also available, connect it: `TTL-COVERAGE` firing -> the cache-code-review instructions (`npx -y @dragonflydb/dfly skills show cache-code-review --refs`) find the writes
 with no TTL; `LAT-COMMANDS` naming KEYS or HGETALL -> find those calls.

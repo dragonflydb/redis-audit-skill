@@ -1,13 +1,13 @@
 ---
 name: dfly
-description: How to use the dfly CLI (npx -y dfly) to collect a read-only, sanitized snapshot of a running Redis/Valkey/ElastiCache and list findings. Use when asked to check a running Redis, take a snapshot, or find out which dfly command to run.
+description: How to use the dfly CLI (npx -y @dragonflydb/dfly) to collect a read-only, sanitized snapshot of a running Redis/Valkey/ElastiCache and list findings. Use when asked to check a running Redis, take a snapshot, or find out which dfly command to run.
 ---
 
 # dfly CLI
 
 `dfly` reads a Redis you already run and writes a sanitized snapshot. It sends only read commands from a fixed
 allowlist (`dfly doctor commands`). Key names, values, hosts, passwords and client names are never saved.
-It never creates, changes or deletes anything. Run it with `npx -y dfly ...`.
+It never creates, changes or deletes anything. Run it with `npx -y @dragonflydb/dfly ...`.
 
 ## Credentials: never ask the user to paste a password into the chat
 
@@ -19,25 +19,25 @@ A secret in `--url`/`--password` still works but is recorded as a warning and en
 
 ## Commands
 
-- `npx -y dfly doctor [flags]`  collect a snapshot and list findings (two reads of the server, `--sample` seconds apart, default 60)
-- `npx -y dfly doctor --cloud aws --replication-group <id> --region <r> [--aws-profile <p>]`  **start here for ElastiCache**:
+- `npx -y @dragonflydb/dfly doctor [flags]`  collect a snapshot and list findings (two reads of the server, `--sample` seconds apart, default 60)
+- `npx -y @dragonflydb/dfly doctor --cloud aws --replication-group <id> --region <r> [--aws-profile <p>]`  **start here for ElastiCache**:
   reads node type, configuration and 14 days of CloudWatch with the user's own AWS credentials. No Redis password and no
   network path to the cache are needed. Add a connection flag (`--url`, `--profile`...) to also read the server itself.
   Needs the AWS SDK: if dfly says so, run the exact `npx -y -p ... ` command it prints.
-- `npx -y dfly doctor --cloud gcp --project <p> --location <region> --instance <id>`  Memorystore for Redis, Redis Cluster or Valkey (detected automatically)
-- `npx -y dfly doctor --cloud azure --azure-resource-id /subscriptions/<id>/resourceGroups/<rg>/providers/Microsoft.Cache/redis/<name>`  Azure Cache for Redis
+- `npx -y @dragonflydb/dfly doctor --cloud gcp --project <p> --location <region> --instance <id>`  Memorystore for Redis, Redis Cluster or Valkey (detected automatically)
+- `npx -y @dragonflydb/dfly doctor --cloud azure --azure-resource-id /subscriptions/<id>/resourceGroups/<rg>/providers/Microsoft.Cache/redis/<name>`  Azure Cache for Redis
   (or `.../redisEnterprise/<name>` for Azure Managed Redis; `--subscription --resource-group --name` also work)
-- `npx -y dfly doctor script > collect.sh` then `npx -y dfly doctor --from-file bundle.txt`  when Redis is only reachable from
+- `npx -y @dragonflydb/dfly doctor script > collect.sh` then `npx -y @dragonflydb/dfly doctor --from-file bundle.txt`  when Redis is only reachable from
   another host: the user runs the read-only script there and hands back the output
-- `npx -y dfly doctor --all-nodes`  cluster mode: read every primary and compare shards (addresses are never saved)
-- `npx -y dfly doctor --sentinel h1:26379,h2:26379 --sentinel-master <name>`  find the master through Sentinel
-- `npx -y dfly doctor view <file> [--full]`  show a saved snapshot
-- `npx -y dfly doctor rules`  every check, its basis (sourced or heuristic) and thresholds
-- `npx -y dfly doctor commands`  every command doctor can send
-- `npx -y dfly doctor acl --provider <self|elasticache|elasticache-serverless|redis-cloud> [--engine redis|valkey] [--version x.y]`
+- `npx -y @dragonflydb/dfly doctor --all-nodes`  cluster mode: read every primary and compare shards (addresses are never saved)
+- `npx -y @dragonflydb/dfly doctor --sentinel h1:26379,h2:26379 --sentinel-master <name>`  find the master through Sentinel
+- `npx -y @dragonflydb/dfly doctor view <file> [--full]`  show a saved snapshot
+- `npx -y @dragonflydb/dfly doctor rules`  every check, its basis (sourced or heuristic) and thresholds
+- `npx -y @dragonflydb/dfly doctor commands`  every command doctor can send
+- `npx -y @dragonflydb/dfly doctor acl --provider <self|elasticache|elasticache-serverless|redis-cloud> [--engine redis|valkey] [--version x.y]`
   print the minimal read-only ACL for a dedicated audit user (give this to the person who administers Redis)
-- `npx -y dfly doctor iam-policy --cloud aws|gcp|azure`  print the read-only permissions each `--cloud` mode needs
-- `npx -y dfly skills install [<name>...] [--agent claude-code|gemini-cli|agents]`  install review skills into the agent
+- `npx -y @dragonflydb/dfly doctor iam-policy --cloud aws|gcp|azure`  print the read-only permissions each `--cloud` mode needs
+- `npx -y @dragonflydb/dfly skills install [<name>...] [--agent claude-code|gemini-cli|agents]`  install review skills into the agent
 
 <!-- BEGIN GENERATED: flags (scripts/gen-skill.mjs; do not edit by hand) -->
 ### `doctor` flags
@@ -98,9 +98,9 @@ A secret in `--url`/`--password` still works but is recorded as a warning and en
 
 ## Any agent harness
 
-These instructions are plain markdown and work in any harness that can run a shell command. `npx -y dfly skills show <name>`
+These instructions are plain markdown and work in any harness that can run a shell command. `npx -y @dragonflydb/dfly skills show <name>`
 prints a skill's instructions (add `--refs` for its reference files), so nothing needs to be installed. If your harness sandbox blocks
-network access (some default to it), install once with `npm i -g dfly` and run `dfly ...` instead of `npx -y dfly ...`.
+network access (some default to it), install once with `npm i -g @dragonflydb/dfly` and run `dfly ...` instead of `npx -y @dragonflydb/dfly ...`.
 Persistent setup for the user, if they want it: `dfly skills install --format agents-md` adds a short pointer block to `AGENTS.md`
 (read by most harnesses), or `--format cursor-rule`, or `--agent claude-code|gemini-cli|agents` for SKILL.md directories.
 
@@ -116,5 +116,5 @@ ElastiCache IAM users: `--aws-iam --aws-cache-name <name> --user <iam-user-id>` 
 
 ## After a snapshot
 
-Follow `npx -y dfly skills show redis-cost-audit` to explain it, `npx -y dfly skills show cache-code-review --refs` for the code, and
-`npx -y dfly skills show dragonfly-migration-check --refs` only if they are weighing a move. Errors print `error:`, `code:` and `help[]` on stdout; exit code 2 is a usage error.
+Follow `npx -y @dragonflydb/dfly skills show redis-cost-audit` to explain it, `npx -y @dragonflydb/dfly skills show cache-code-review --refs` for the code, and
+`npx -y @dragonflydb/dfly skills show dragonfly-migration-check --refs` only if they are weighing a move. Errors print `error:`, `code:` and `help[]` on stdout; exit code 2 is a usage error.

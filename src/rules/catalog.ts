@@ -90,7 +90,34 @@ export const RULES: Rule[] = [
         summary: `${pct(r, 2)} keys/s evicted during the sample`,
         evidence,
         caveat:
-          "evictions are expected for an LRU cache; they are a bug for a queue or a primary store. Severity follows the workload class",
+          "evictions are expected for an LRU cache; they are a bug for a queue or a primary store. Severity follows the workload class. Read it with CACHE-HIT-RATE: evicting while most reads miss is a different problem from evicting while most reads hit",
+      };
+    },
+  },
+  {
+    id: "CACHE-HIT-RATE",
+    title: "A cache that mostly misses",
+    basis: "heuristic",
+    sources: [SRC.awsMonitor, SRC.evictionDocs],
+    evaluate(c) {
+      const hr = c.node.derived.hit_rate_window;
+      if (c.workload.class !== "cache") return ok(`workload is ${c.workload.class}: hit rate is not a health signal here`, "snapshot_only", { workload: c.workload.class });
+      if (hr === undefined) return idk("no keyspace hits or misses during the sample window");
+      const reads = c.node.derived.reads_per_sec ?? 0;
+      const evicting = (c.node.derived.evictions_per_sec ?? 0) > 0;
+      const evidence = { hit_rate_window: pct(hr, 3), hit_rate_lifetime: pct(c.node.derived.hit_rate_lifetime, 3), evictions_per_sec: pct(c.node.derived.evictions_per_sec, 2), reads_per_sec: pct(reads, 1) };
+      if (reads < c.t.hit_rate_min_reads_per_sec) return idk(`only ${pct(reads, 1)} reads/s in the window: too little traffic to judge the hit rate`, { evidence });
+      if (hr >= c.t.hit_rate_floor) return ok(`window hit rate ${pct(hr * 100, 1)}%`, "confirmed_now", evidence);
+      return {
+        status: "firing",
+        severity: "warn",
+        confidence: "confirmed_now",
+        summary: evicting
+          ? `window hit rate ${pct(hr * 100, 1)}% while evicting ${pct(c.node.derived.evictions_per_sec ?? 0, 0)} keys/s: the cache is full and still not serving most reads`
+          : `window hit rate ${pct(hr * 100, 1)}%, below ${c.t.hit_rate_floor * 100}%`,
+        evidence,
+        caveat:
+          "common causes: keys that are read but never written to the cache, keys that expire or are evicted before they are read again, or a cache that was just started. Judge it with the code (what is cached, and the TTL) before sizing anything",
       };
     },
   },

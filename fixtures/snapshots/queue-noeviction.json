@@ -171,6 +171,7 @@
         "ops_per_sec": 2000,
         "evictions_per_sec": 0,
         "expired_per_sec": 0,
+        "reads_per_sec": 10,
         "hit_rate_window": 0.5,
         "hit_rate_lifetime": 0.7998201079352388,
         "cpu_main_pct": 5,
@@ -252,6 +253,20 @@
         "evictions_per_sec": 0,
         "policy": "noeviction",
         "hit_rate_window": 0.5,
+        "workload": "queue"
+      }
+    },
+    {
+      "rule": "CACHE-HIT-RATE",
+      "basis": "heuristic",
+      "sources": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.WhichShouldIMonitor.html",
+        "https://redis.io/docs/latest/develop/reference/eviction/"
+      ],
+      "status": "ok",
+      "confidence": "snapshot_only",
+      "summary": "workload is queue: hit rate is not a health signal here",
+      "evidence": {
         "workload": "queue"
       }
     },

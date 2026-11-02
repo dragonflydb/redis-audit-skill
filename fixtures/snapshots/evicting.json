@@ -160,6 +160,7 @@
         "ops_per_sec": 2000,
         "evictions_per_sec": 120,
         "expired_per_sec": 0,
+        "reads_per_sec": 1800,
         "hit_rate_window": 0.5555555555555556,
         "hit_rate_lifetime": 0.776173285198556,
         "cpu_main_pct": 20,
@@ -240,7 +241,26 @@
         "hit_rate_window": 0.556,
         "workload": "cache"
       },
-      "caveat": "evictions are expected for an LRU cache; they are a bug for a queue or a primary store. Severity follows the workload class"
+      "caveat": "evictions are expected for an LRU cache; they are a bug for a queue or a primary store. Severity follows the workload class. Read it with CACHE-HIT-RATE: evicting while most reads miss is a different problem from evicting while most reads hit"
+    },
+    {
+      "rule": "CACHE-HIT-RATE",
+      "basis": "heuristic",
+      "sources": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.WhichShouldIMonitor.html",
+        "https://redis.io/docs/latest/develop/reference/eviction/"
+      ],
+      "status": "firing",
+      "severity": "warn",
+      "confidence": "confirmed_now",
+      "summary": "window hit rate 55.6% while evicting 120 keys/s: the cache is full and still not serving most reads",
+      "evidence": {
+        "hit_rate_window": 0.556,
+        "hit_rate_lifetime": 0.776,
+        "evictions_per_sec": 120,
+        "reads_per_sec": 1800
+      },
+      "caveat": "common causes: keys that are read but never written to the cache, keys that expire or are evicted before they are read again, or a cache that was just started. Judge it with the code (what is cached, and the TTL) before sizing anything"
     },
     {
       "rule": "MEM-OOM-WRITES",

@@ -160,6 +160,7 @@
         "ops_per_sec": 500,
         "evictions_per_sec": 0,
         "expired_per_sec": 0,
+        "reads_per_sec": 2000,
         "hit_rate_window": 0.8,
         "hit_rate_lifetime": 0.8,
         "cpu_main_pct": 3.000000000000019,
@@ -236,6 +237,23 @@
         "policy": "allkeys-lru",
         "hit_rate_window": 0.8,
         "workload": "cache"
+      }
+    },
+    {
+      "rule": "CACHE-HIT-RATE",
+      "basis": "heuristic",
+      "sources": [
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.WhichShouldIMonitor.html",
+        "https://redis.io/docs/latest/develop/reference/eviction/"
+      ],
+      "status": "ok",
+      "confidence": "confirmed_now",
+      "summary": "window hit rate 80%",
+      "evidence": {
+        "hit_rate_window": 0.8,
+        "hit_rate_lifetime": 0.8,
+        "evictions_per_sec": 0,
+        "reads_per_sec": 2000
       }
     },
     {

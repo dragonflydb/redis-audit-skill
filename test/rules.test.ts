@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { evaluate, sortFindings } from "../src/rules/engine.js";
 import type { Finding } from "../src/rules/types.js";
-import { GB, MB, scenario } from "./helpers.js";
+import { buildSnapshot } from "../src/snapshot/build.js";
+import { mapInfo } from "../src/snapshot/map-allowlist.js";
+import { parseInfo } from "../src/snapshot/parse-info.js";
+import { GB, MB, infoText, scenario } from "./helpers.js";
 
 const get = (ev: ReturnType<typeof evaluate>, id: string): Finding => ev.findings.find((f) => f.rule === id)!;
 const firing = (ev: ReturnType<typeof evaluate>) => ev.findings.filter((f) => f.status === "firing").map((f) => f.rule);
@@ -170,5 +173,81 @@ describe("output ordering and counts", () => {
     const a = JSON.stringify(evaluate(evicting()).findings);
     const b = JSON.stringify(evaluate(evicting()).findings);
     expect(a).toBe(b);
+  });
+});
+
+describe("CACHE-HIT-RATE", () => {
+  it("fires when a full, evicting cache serves mostly misses, and says so", () => {
+    const f = get(evaluate(scenario({ maxmemory: 64 * MB, used: 64 * MB, evictPerSec: 4000, hitsPerSec: 0, missesPerSec: 19000, opsPerSec: 19000, mix: { get: 15000, set: 4000 } })), "CACHE-HIT-RATE");
+    expect(f.status).toBe("firing");
+    expect(f.summary).toMatch(/evicting .* still not serving most reads/);
+    expect(f.caveat).toMatch(/never written to the cache/);
+  });
+  it("is ok on a healthy cache", () => {
+    expect(get(evaluate(scenario({ hitsPerSec: 1800, missesPerSec: 200 })), "CACHE-HIT-RATE").status).toBe("ok");
+  });
+  it("does not judge a queue by hit rate", () => {
+    const f = get(evaluate(scenario({ policy: "noeviction", hitsPerSec: 0, missesPerSec: 500, mix: { blpop: 1000, lpush: 1000 } })), "CACHE-HIT-RATE");
+    expect(f.status).toBe("ok");
+    expect(f.summary).toMatch(/not a health signal/);
+  });
+  it("says insufficient_data when there is almost no read traffic", () => {
+    const f = get(evaluate(scenario({ hitsPerSec: 0, missesPerSec: 2, opsPerSec: 2, mix: { get: 2 } })), "CACHE-HIT-RATE");
+    expect(f.status).toBe("insufficient_data");
+  });
+});
+
+describe("young instances", () => {
+  const young = () => scenario({ uptimeDays: 100 / 86400, keys: 10000, expires: 0, hitsPerSec: 0, missesPerSec: 5000, opsPerSec: 5000, mix: { get: 5000 } });
+  it("caveats findings about key mix and hit rate", () => {
+    const ev = evaluate(young());
+    for (const id of ["TTL-COVERAGE", "CACHE-HIT-RATE"]) {
+      expect(get(ev, id).status, id).toBe("firing");
+      expect(get(ev, id).caveat, id).toMatch(/up only 100s/);
+    }
+  });
+  it("does not caveat the same finding on an old instance", () => {
+    const ev = evaluate(scenario({ uptimeDays: 30, keys: 10000, expires: 0 }));
+    expect(get(ev, "TTL-COVERAGE").caveat ?? "").not.toMatch(/up only/);
+  });
+});
+
+describe("counter resets during the sample", () => {
+  const build = (t0: Record<string, number | string>, t1: Record<string, number | string>) => {
+    const base = { redis_version: "7.2.4", role: "master", maxmemory: 100 * MB, maxmemory_policy: "allkeys-lru", used_memory: 96 * MB, used_memory_rss: 98 * MB, connected_clients: 10, maxclients: 10000, used_cpu_sys_main_thread: 100, used_cpu_user_main_thread: 100 };
+    const mk = (f: Record<string, number | string>) => mapInfo(parseInfo(infoText({ ...base, ...f }, { keys: 1000, expires: 1000 })));
+    return buildSnapshot({ t0: mk(t0), t1: mk(t1), window_s: 60, extras0: { slowlog_len: 0 }, extras1: { slowlog_len: 0 }, probes: [] }, { host: "cache.internal", warnings: [] });
+  };
+  const grown = { uptime_in_seconds: 5000, total_commands_processed: 1_000_000, total_connections_received: 5000, evicted_keys: 100, keyspace_hits: 800, keyspace_misses: 200, total_net_input_bytes: 5e9 };
+
+  it("a restart or CONFIG RESETSTAT yields no rates and says why, never a negative number", () => {
+    const snap = build(grown, { ...grown, uptime_in_seconds: 5060, total_commands_processed: 4_000, total_connections_received: 20, evicted_keys: 0, keyspace_hits: 3, keyspace_misses: 1, total_net_input_bytes: 1e6 });
+    const d = snap.nodes[0].derived;
+    expect(d.counters_reset).toBe(true);
+    for (const k of ["ops_per_sec", "evictions_per_sec", "hit_rate_window", "net_in_bytes_per_sec", "conn_churn_per_sec"] as const) expect(d[k], k).toBeUndefined();
+    const ev = evaluate(snap);
+    for (const id of ["MEM-EVICTING", "CPU-MAIN", "CONN-CHURN", "CACHE-HIT-RATE"]) {
+      expect(get(ev, id).status, id).toBe("insufficient_data");
+      expect(get(ev, id).summary, id).toMatch(/restarted, failed over or had its stats reset/);
+    }
+    // facts that need no second read are still reported
+    expect(get(ev, "MEM-NEAR-MAX").status).toBe("firing");
+  });
+
+  it("a restart is also caught when only uptime went backwards", () => {
+    const snap = build(grown, { ...grown, uptime_in_seconds: 30 });
+    expect(snap.nodes[0].derived.counters_reset).toBe(true);
+  });
+
+  it("an ordinary sample is unaffected", () => {
+    const snap = build(grown, { ...grown, uptime_in_seconds: 5060, total_commands_processed: 1_060_000, total_connections_received: 5060 });
+    const d = snap.nodes[0].derived;
+    expect(d.counters_reset).toBeUndefined();
+    expect(d.ops_per_sec).toBeCloseTo(1000, 0);
+  });
+
+  it("main-thread CPU never reads above 100% (timing skew between the two reads)", () => {
+    const snap = build({ ...grown }, { ...grown, uptime_in_seconds: 5060, used_cpu_sys_main_thread: 130, used_cpu_user_main_thread: 130 });
+    expect(snap.nodes[0].derived.cpu_main_pct).toBe(100);
   });
 });

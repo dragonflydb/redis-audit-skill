@@ -121,6 +121,10 @@ function findingsSummary(snap: Snapshot) {
       ? "0 checks firing in this sample"
       : firing.map((x) => ({ rule: x.rule, severity: x.severity, confidence: x.confidence, summary: x.summary }));
   if (idk.length) out.needs_more_data = idk.map((x) => x.rule);
+  const plan = firing.find((x) => x.rule === "HEADROOM" && x.plan?.length)?.plan;
+  if (plan) out.load_plan = plan;
+  const caveats = firing.filter((x) => x.caveat?.includes("has been up only")).map((x) => x.rule);
+  if (caveats.length) out.young_instance = `${caveats.join(", ")}: this instance was started recently, so treat these as unconfirmed until a later run`;
   return out;
 }
 
@@ -172,6 +176,8 @@ function summarize(snap: Snapshot, file: string) {
     },
     ops_per_sec: round(d.ops_per_sec, 1),
     hit_rate_window: round(d.hit_rate_window, 3),
+    hit_rate_lifetime: round(d.hit_rate_lifetime, 3),
+    uptime_s: n.t1.uptime_s,
     evictions_per_sec: round(d.evictions_per_sec, 2),
     cpu_main_pct: round(d.cpu_main_pct, 1),
     clients: `${n.t1.clients.connected_clients ?? "?"} of ${n.t1.clients.maxclients ?? "?"}`,
@@ -419,6 +425,7 @@ async function doctorInner(args: string[]): Promise<Record<string, unknown>> {
       snap.meta.provider_hint = "offline-file";
       if (collection && collection.window_s <= 0) snap.meta.warnings.push("single_sample_no_rates");
     }
+    if (snap.nodes.some((n) => n.derived.counters_reset)) snap.meta.warnings.push("counters_reset_during_sample");
     const overrides = loadThresholds(flags.thresholds as string | undefined, flags["slo-ms"] as number | undefined);
     const ev = evaluate(snap, overrides);
     snap.findings = ev.findings;

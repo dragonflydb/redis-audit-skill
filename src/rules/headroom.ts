@@ -30,7 +30,7 @@ function loadPlan(c: RuleContext, first: Margin, hasNode: boolean): string[] {
     "Run this in a TEST environment sized like production and loaded with synthetic or anonymised data. Do not point it at production.",
     ops > 0
       ? `Baseline: today's load is about ${ops} ops/s with a mix of about 1 write per ${readsPerWrite} reads and ~${size} bytes per value.`
-      : "Baseline: dfly has no command mix for this instance (no INFO was read), so replace the ratio and value size below with your own. Run `dfly doctor --url ...` or `--from-file` to get them.",
+      : "Baseline: dfly has no command mix for this instance (no rates were available: cloud-only data, a single read, or counters reset during the sample), so replace the ratio and value size below with your own. Run `dfly doctor --url ...` or `--from-file` to get them.",
     `Generate load with memtier_benchmark, for example: memtier_benchmark -s <test-host> -p <port> --ratio=${ratio} --data-size=${size} --key-pattern=G:G --key-maximum=${Math.max(keys, 1000)} -c 25 -t 4 --test-time=300`,
     `Step the offered load through 1x, 1.5x, 2x and 3x of ${ops > 0 ? `${ops} ops/s` : "your observed peak"} (raise -c or -t, or use --rate-limiting) and run \`dfly doctor --sample 60\` against the test instance at each step.`,
     first.resource === "memory"

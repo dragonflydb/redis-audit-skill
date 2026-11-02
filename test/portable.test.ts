@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -40,9 +40,9 @@ describe("pointer block (AGENTS.md and friends)", () => {
   });
 
   it("points at pull-based commands only and forbids asking for secrets", () => {
-    expect(POINTER_BODY).toContain("npx -y dfly skills show cache-code-review --refs");
+    expect(POINTER_BODY).toContain("npx -y @dragonflydb/dfly skills show cache-code-review --refs");
     expect(POINTER_BODY).toMatch(/never ask the user for a Redis password/i);
-    expect(POINTER_BODY).toContain("npm i -g dfly");
+    expect(POINTER_BODY).toContain("npm i -g @dragonflydb/dfly");
   });
 
   it("preserves the user's own content, is idempotent, and uninstalls cleanly", () => {
@@ -72,5 +72,20 @@ describe("pointer block (AGENTS.md and friends)", () => {
     const t = readFileSync(join(cwd, ".cursor", "rules", "dfly.mdc"), "utf8");
     expect(t.startsWith("---\ndescription: ")).toBe(true);
     expect(t).toContain("alwaysApply: false");
+  });
+});
+
+describe("skills show --ref", () => {
+  const run = (args: string[]) => spawnSync(process.execPath, [bin, "skills", "show", ...args], { encoding: "utf8", env: { ...process.env, DFLY_TELEMETRY: "0" } });
+  it("prints one reference file only", () => {
+    const r = run(["cache-code-review", "--ref", "checks"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout.length).toBeGreaterThan(1000);
+    expect(r.stdout).not.toContain("name: cache-code-review");
+  });
+  it("lists the available references for an unknown one", () => {
+    const r = run(["cache-code-review", "--ref", "nope"]);
+    expect(r.status).toBe(2);
+    expect(r.stdout).toContain("checks");
   });
 });

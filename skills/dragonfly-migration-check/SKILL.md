@@ -16,7 +16,7 @@ compatibility review, not a pitch. It never migrates anything and never edits pr
 - Anything not clearly documented as supported is **needs a test**, never "works as-is".
 - Write a draft document (for example `docs/dragonfly-migration-check.md`) only if the user asks. Otherwise reply in chat.
 - Re-verify facts against the live docs before relying on them: Dragonfly's compatibility page changes. **If you cannot fetch
-  them (no network), say so in the report, rely on `references/compat.md`, and label the compatibility source "not re-verified;
+  them (no network), say so in the report, rely on `references/compat.md` (`npx -y @dragonflydb/dfly skills show dragonfly-migration-check --ref compat` prints just that file), and label the compatibility source "not re-verified;
   facts as recorded on <date in compat.md>". Never present the recorded date as today's check.**
   Start from https://www.dragonflydb.io/docs/command-reference/compatibility and read
   `references/compat.md` (what was verified, when, and which items the docs do not state).
@@ -43,7 +43,7 @@ compatibility review, not a pitch. It never migrates anything and never edits pr
 2. **Optionally use a snapshot.** If a `dfly-snapshot-*.json` exists, its `commandstats` show which commands are
    really executed in production (calls per command) and `modules`, `persistence.aof_enabled` show real settings.
    Prefer that over guessing from code. If there is none and the user wants real command usage, tell them how to
-   get one: `npx -y dfly doctor --help`. Do not run it against production yourself unless they hand you a profile name.
+   get one: `npx -y @dragonflydb/dfly doctor --help`. Do not run it against production yourself unless they hand you a profile name.
 3. **Classify every finding** into exactly one bucket, using `references/compat.md`:
    - **Works as-is**: documented as fully supported and nothing unusual about how it is used. Commands that appear only inside a Lua
      script are covered by that script's "needs a test" item, not listed here. This bucket may legitimately be empty: say so.
@@ -84,6 +84,6 @@ A numbered list the team can run in a **test environment** against a Dragonfly i
 3. Persistence: restart test with snapshots in place of AOF; measure data loss window against their requirement.
 4. Each "needs a test" item above gets a concrete assertion.
 5. Client library smoke tests (connection pool, pipelining, TLS, auth, failover handling) against Dragonfly.
-6. Load test with their real mix (see the redis-cost-audit instructions' load plan if a snapshot exists: `npx -y dfly skills show redis-cost-audit`) before any decision.
+6. Load test with their real mix (see the redis-cost-audit instructions' load plan if a snapshot exists: `npx -y @dragonflydb/dfly skills show redis-cost-audit`) before any decision.
 
 State plainly that nothing here has been run and that no production system was touched.
