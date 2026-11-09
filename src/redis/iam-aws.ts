@@ -1,7 +1,7 @@
 import { CollectError } from "../collect/live.js";
 import { elastiCacheIamToken } from "./sigv4.js";
 
-export interface IamAuthOptions {
+interface IamAuthOptions {
   cacheName: string;
   userId: string;
   region?: string;
@@ -9,7 +9,7 @@ export interface IamAuthOptions {
   profile?: string;
 }
 
-export interface IamAuth {
+interface IamAuth {
   password: string;
   username: string;
   /** values that must never appear in a snapshot */

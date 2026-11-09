@@ -20,7 +20,8 @@ describe.skipIf(!url)("doctor against a live Redis", () => {
     const n = snap.nodes[0];
     expect(snap.schema).toBe("dfly.snapshot/v1");
     expect(n.t1.memory.used_memory).toBeGreaterThan(0);
-    expect(n.t1.memory.maxmemory).toBe(64 * 1024 * 1024);
+    // scripts/it-redis.sh starts with 64 MB; Dragonfly needs 256 MB per thread, so its run passes DFLY_TEST_MAXMEMORY_MB
+    expect(n.t1.memory.maxmemory).toBe(Number(process.env.DFLY_TEST_MAXMEMORY_MB ?? 64) * 1024 * 1024);
     expect(n.t1.role).toBe("master");
     expect(n.derived.ops_per_sec).toBeDefined();
     expect(n.derived.evictions_per_sec).toBeDefined();

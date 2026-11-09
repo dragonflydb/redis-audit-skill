@@ -21,7 +21,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npm run check:skill        # skills/dfly/SKILL.md must match the CLI's flag tables
+      - run: npm run check:skill        # skills/dfly/references/cli.md must match the CLI's flag tables
+      - run: npm run lint:dead          # no unused files, exports, types or dependencies (the build already rejects unused locals)
       - run: npm test                   # unit tests; integration tests skip without their env vars
 
   integration:
@@ -48,7 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        image: ["redis:6.2", "redis:7", "valkey/valkey:8"]
+        image: ["redis:6.2", "redis:7", "valkey/valkey:8", "docker.dragonflydb.io/dragonflydb/dragonfly:latest"]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

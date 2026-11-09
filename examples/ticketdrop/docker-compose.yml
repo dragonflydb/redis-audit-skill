@@ -1,0 +1,43 @@
+# TicketDrop demo stack.
+#   docker compose up -d redis
+#   docker compose --profile dragonfly up -d dragonfly   # on port 6380
+services:
+  redis:
+    image: redis:7.4
+    container_name: ticketdrop-redis
+    command:
+      - redis-server
+      - --maxmemory
+      - 6gb
+      - --maxmemory-policy
+      - allkeys-lfu
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --save
+      - ""
+      - --maxclients
+      - "20000"
+    ports: ["6379:6379"]
+    volumes: ["redis-data:/data"]
+
+  dragonfly:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly:latest
+    container_name: ticketdrop-dragonfly
+    profiles: ["dragonfly"]
+    command: ["dragonfly", "--maxmemory=6gb", "--cache_mode=true"]
+    ulimits: { memlock: -1 }
+    ports: ["6380:6379"]
+
+  app:
+    build: ./app
+    container_name: ticketdrop-app
+    profiles: ["app"]
+    environment:
+      REDIS_URL: redis://redis:6379/1
+    ports: ["3000:3000"]
+    depends_on: [redis]
+
+volumes:
+  redis-data:

@@ -27,7 +27,7 @@ export function infoText(flat: Flat, raw: { replicas?: string[]; keys?: number; 
   return Object.entries(sections).map(([s, l]) => `# ${s[0].toUpperCase()}${s.slice(1)}\r\n${l.join("\r\n")}`).join("\r\n") + "\r\n";
 }
 
-export interface Scenario {
+interface Scenario {
   host?: string;
   uptimeDays?: number;
   policy?: string;

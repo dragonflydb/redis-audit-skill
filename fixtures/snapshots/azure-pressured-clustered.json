@@ -580,7 +580,7 @@
         "cpu_metric": "EngineCPUUtilization",
         "history_days": 14
       },
-      "caveat": "the hottest shard sets the cluster's headroom, not the average. Provider metrics cannot name a hot key: use cache-code-review to find candidates in the code"
+      "caveat": "the hottest shard sets the cluster's headroom, not the average. Provider metrics cannot name a hot key: review the code for candidates"
     }
   ],
   "unavailable": [

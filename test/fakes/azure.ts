@@ -25,7 +25,7 @@ const SUB = "11111111-2222-3333-4444-555555555555";
 export const RG = "acme-rg-prod";
 const wave = (h: number, lo: number, hi: number) => lo + (hi - lo) * ((Math.sin((h / 24) * 2 * Math.PI) + 1) / 2);
 
-export const CACHES: Record<string, { kind: "redis" | "redisenterprise"; doc: Record<string, unknown>; shards: number }> = {
+const CACHES: Record<string, { kind: "redis" | "redisenterprise"; doc: Record<string, unknown>; shards: number }> = {
   "cache-p2": { kind: "redis", shards: 1, doc: { name: "cache-p2", properties: { sku: { name: "Premium", family: "P", capacity: 2 }, redisVersion: "6.0.14", shardCount: 0, replicasPerPrimary: 1, redisConfiguration: { "maxmemory-policy": "allkeys-lru", "maxmemory-reserved": "642", maxclients: "15000" }, provisioningState: "Succeeded" } } },
   "cache-c5": { kind: "redis", shards: 1, doc: { name: "cache-c5", properties: { sku: { name: "Standard", family: "C", capacity: 5 }, redisVersion: "6.0.14", redisConfiguration: {}, provisioningState: "Succeeded" } } },
   "cache-clustered": { kind: "redis", shards: 3, doc: { name: "cache-clustered", properties: { sku: { name: "Premium", family: "P", capacity: 2 }, redisVersion: "6.0.14", shardCount: 3, replicasPerPrimary: 1, redisConfiguration: { "maxmemory-policy": "volatile-lru" } } } },
@@ -142,4 +142,3 @@ export async function startAzureFake(o: AzureFakeOptions): Promise<AzureFake> {
 }
 export const rid = (name: string, kind: "redis" | "redisEnterprise" = "redis", rg = RG) => `/subscriptions/${SUB}/resourceGroups/${rg}/providers/Microsoft.Cache/${kind}/${name}`;
 export { SUB };
-export const KNOWN = BASE_METRICS;

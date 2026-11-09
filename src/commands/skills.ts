@@ -1,144 +1,165 @@
 import { AxiError } from "axi-sdk-js";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { removeBlock, upsertBlock, writeCursorRule, POINTER_BODY } from "../skills/pointer.js";
-import { homedir } from "node:os";
-import { flagHelp, parseFlags, type FlagSpecs } from "../output/flags.js";
-import { AGENT_TARGETS, bundledSkillsDir, installSkill, listBundled, statusOf, targetDir, uninstallSkill, type Agent } from "../skills/install.js";
+import { flagHelp, parseFlags, wantsHelp, type FlagSpecs } from "../output/flags.js";
+import { tilde } from "../output/tilde.js";
+import { AGENT_TARGETS, AGENTS, installSkill, SKILL, skillDir, statusOf, targetDir, uninstallSkill, type Agent } from "../skills/install.js";
+import { listProfiles } from "../redis/profiles.js";
+import { defaultDeps } from "../redis/credentials.js";
+import { removeBlock, upsertBlock } from "../skills/pointer.js";
 
-const FLAGS: FlagSpecs = {
-  agent: { type: "string", desc: "claude-code (default) | gemini-cli | agents (shared .agents/skills: Codex, Cursor, OpenCode, Copilot per third-party docs). Or --dir" },
-  scope: { type: "string", desc: "user (default) or project" },
-  format: { type: "string", desc: "skill (default: SKILL.md directories) | agents-md (short pointer block in AGENTS.md or --file) | cursor-rule (.cursor/rules/dfly.mdc)" },
-  file: { type: "string", desc: "with --format agents-md: the instruction file to write (default AGENTS.md; e.g. GEMINI.md, CONVENTIONS.md, .github/copilot-instructions.md)" },
-  refs: { type: "boolean", desc: "with `show`: also print the skill's reference files" },
-  ref: { type: "string", desc: "with `show`: print only one reference file, e.g. --ref checks (use when a shell truncates long output)" },
-  dir: { type: "string", desc: "install into this skills directory instead (for agents other than Claude Code)" },
+const SHOW_FLAGS: FlagSpecs = {
+  ref: { type: "string", desc: "print one reference instead of the main instructions (see `dfly skills show --refs` for the list)" },
+  refs: { type: "boolean", desc: "print the main instructions followed by every reference" },
 };
 
-export const SKILLS_HELP = `dfly skills — install the review skills into your coding agent.
+const INSTALL_FLAGS: FlagSpecs = {
+  agent: { type: "string", desc: `${AGENTS.join(" | ")} (default claude-code). agents is the shared .agents/skills folder (Codex, Cursor, OpenCode, Copilot)` },
+  scope: { type: "string", desc: "user (default, every project) or project (this repository only)" },
+  dir: { type: "string", desc: "install into this skills directory instead of an agent's default" },
+  format: { type: "string", desc: "skill (default) | agents-md: a short pointer block for agents without skill support" },
+  file: { type: "string", desc: "with --format agents-md: the file to write (default AGENTS.md; e.g. GEMINI.md, CONVENTIONS.md)" },
+};
 
-Works with any agent that can run a shell command: 'dfly skills show <name>' prints the instructions to stdout, no install needed.
+const SKILLS_HELP = `dfly skills — give a coding agent the dfly instructions, so it knows when and how to run the audit.
 
 usage:
-  dfly skills                          list bundled skills and where they are installed
-  dfly skills show <name> [--refs|--ref <file>]  print a skill's instructions (all reference files, or one) to stdout
-  dfly skills install [<name>...]      copy skills (all if none named); re-running is a no-op
-  dfly skills uninstall [<name>...]    remove skills dfly installed
+  dfly skills                        where the dfly skill is installed, for each agent
+  dfly skills show [--ref <name>]    print the instructions (no install needed: any agent can run this)
+  dfly skills install [flags]        install the skill; re-running is a no-op, a newer version replaces the old one
+  dfly skills uninstall [flags]      with no flags, remove dfly from every agent and the pointer in this folder's instruction files;
+                                     flags narrow it to one place. Never touches a folder dfly did not create
 
-flags:
-${flagHelp(FLAGS)}
+show flags:
+${flagHelp(SHOW_FLAGS)}
+
+install / uninstall flags:
+${flagHelp(INSTALL_FLAGS)}
+
+Once installed, an agent picks the skill up by itself when asked about Redis, Valkey, Dragonfly or a cache.
+Claude Code can also install it as a plugin: /plugin marketplace add dragonflydb/dfly, then /plugin install dfly@dragonflydb.
 
 examples:
-  dfly skills show cache-code-review --refs
-  dfly skills install --format agents-md          # adds a short pointer block to ./AGENTS.md (Codex, Cursor, Copilot, Windsurf, Cline, Roo, Aider...)
-  dfly skills install --format cursor-rule        # .cursor/rules/dfly.mdc
-  dfly skills install redis-cost-audit
-  dfly skills install --scope project
-  dfly skills install --dir ~/.my-agent/skills`;
+  dfly skills install
+  dfly skills install --agent agents --scope project
+  dfly skills install --format agents-md
+  dfly skills uninstall
+  dfly skills show --ref code-review`;
 
-const tilde = (p: string) => p.replace(homedir(), "~");
+
+function references(): string[] {
+  const dir = join(skillDir(), "references");
+  return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)).sort() : [];
+}
 
 export function skillsCommand(args: string[]): Record<string, unknown> {
+  if (wantsHelp(args)) {
+    process.stdout.write(SKILLS_HELP);
+    return {};
+  }
   const sub = args[0] && !args[0].startsWith("-") ? args[0] : "list";
-  if (sub === "show") return showSkill(args.slice(1));
   const rest = sub === args[0] ? args.slice(1) : args;
-  const { flags, positionals } = parseFlags(`skills ${sub}`, rest, FLAGS);
-
-  if (["install", "uninstall"].includes(sub) && flags.format && flags.format !== "skill") {
-    const fmt = flags.format as string;
-    if (fmt !== "agents-md" && fmt !== "cursor-rule") {
-      throw new AxiError(`unknown --format ${fmt}`, "VALIDATION_ERROR", ["formats: skill, agents-md, cursor-rule"]);
-    }
-    const file = fmt === "cursor-rule" ? join(process.cwd(), ".cursor", "rules", "dfly.mdc") : ((flags.file as string | undefined) ?? "AGENTS.md");
-    const res = sub === "install" ? (fmt === "cursor-rule" ? writeCursorRule(file) : upsertBlock(file)) : removeBlock(file);
-    return {
-      result: { format: fmt, file, state: res },
-      note: sub === "install" ? "the block only tells the agent to run `dfly skills show <name>`; the full instructions are always pulled fresh" : undefined,
-      help: sub === "install" ? ["Run `dfly skills show cache-code-review --refs` to read what the agent will read", "Commit the file if you want your whole team's agents to use it"] : ["Run `dfly skills` to see what is installed"],
-    };
-  }
-  if (!["list", "install", "uninstall"].includes(sub)) {
-    throw new AxiError(`unknown skills command: ${sub}`, "VALIDATION_ERROR", ["usage: dfly skills [install|uninstall] [<name>...]"]);
-  }
-  const agent = ((flags.agent as string | undefined) ?? "claude-code") as Agent;
-  const scope = (flags.scope as string | undefined) ?? "user";
-  if (!flags.dir && !(agent in AGENT_TARGETS)) {
-    throw new AxiError(`no known install path for agent "${agent}"`, "VALIDATION_ERROR", [
-      `known agents: ${Object.keys(AGENT_TARGETS).join(", ")}; or pass --dir <skills directory>, or run \`npx skills add dragonflydb/dfly\``,
-    ]);
-  }
-  if (scope !== "user" && scope !== "project") {
-    throw new AxiError("--scope must be user or project", "VALIDATION_ERROR");
-  }
-  const root = (flags.dir as string | undefined) ?? targetDir(agent, scope as "user" | "project", process.cwd());
-  const pathSource = flags.dir ? "custom" : AGENT_TARGETS[agent].source;
-  const bundled = listBundled();
-  if (bundled.length === 0) {
-    throw new AxiError("no bundled skills found next to this install", "SKILLS_MISSING", ["reinstall dfly: npx -y @dragonflydb/dfly@latest skills install"]);
-  }
-
+  if (sub === "show") return show(rest);
   if (sub === "list") {
+    parseFlags("skills", rest, {});
+    return list();
+  }
+  if (sub !== "install" && sub !== "uninstall") {
+    throw new AxiError(`unknown skills subcommand: ${sub}`, "VALIDATION_ERROR", ["subcommands: show, install, uninstall (or none, to see where it is installed). Run `dfly skills --help`"]);
+  }
+  const { flags } = parseFlags(`skills ${sub}`, rest, INSTALL_FLAGS);
+  if (sub === "uninstall" && Object.keys(flags).length === 0) return uninstallEverywhere();
+
+  const format = (flags.format as string | undefined) ?? "skill";
+  if (format === "agents-md") {
+    const file = (flags.file as string | undefined) ?? "AGENTS.md";
     return {
-      skills: bundled.map((n) => ({ skill: n, status: statusOf(n, root) })),
-      count: `${bundled.length} bundled; target ${tilde(root)} (${pathSource})`,
-      help: ["Run `dfly skills install <name>` to install one, or `dfly skills install` for all"],
+      result: { file, state: sub === "install" ? upsertBlock(file) : removeBlock(file) },
+      help: sub === "install" ? ["Commit the file if your whole team's agents should use it"] : undefined,
     };
   }
+  if (format !== "skill") throw new AxiError(`unknown --format ${format}`, "VALIDATION_ERROR", ["formats: skill, agents-md"]);
 
-  const names = positionals.length ? positionals : bundled;
-  const unknown = names.filter((n) => !bundled.includes(n));
-  if (unknown.length) {
-    throw new AxiError(`unknown skill: ${unknown.join(", ")}`, "VALIDATION_ERROR", [`available: ${bundled.join(", ")}`]);
+  const agent = (flags.agent as string | undefined) ?? "claude-code";
+  if (!flags.dir && !AGENTS.includes(agent as Agent)) {
+    throw new AxiError(`no known skills folder for agent "${agent}"`, "VALIDATION_ERROR", [`agents: ${AGENTS.join(", ")}; or pass --dir <skills directory>`]);
   }
-  const results = names.map((n) => (sub === "install" ? installSkill(n, root) : uninstallSkill(n, root)));
-  const foreign = results.filter((r) => r.state === "foreign");
+  const scope = (flags.scope as string | undefined) ?? "user";
+  if (scope !== "user" && scope !== "project") throw new AxiError("--scope must be user or project", "VALIDATION_ERROR", [`dfly skills ${sub} --scope project`]);
+  const root = (flags.dir as string | undefined) ?? targetDir(agent as Agent, scope, process.cwd());
+  const r = sub === "install" ? installSkill(root) : uninstallSkill(root);
   return {
-    results: results.map((r) => ({ skill: r.skill, state: r.state, path: tilde(r.path) })),
-    count: `${results.length} skill(s) processed`,
-    ...(pathSource === "third-party" ? { note_path: "this path comes from third-party docs; confirm your agent reads it, or use `npx skills add dragonflydb/dfly`" } : {}),
-    ...(foreign.length ? { note: "skipped directories that dfly did not create; rename or remove them to install" } : {}),
-    help:
-      sub === "install"
-        ? ["Restart or reload your agent so it picks up the skills", "Run `dfly doctor --help` to collect a read-only snapshot"]
-        : ["Run `dfly skills` to see what is installed"],
+    result: { skill: SKILL, state: r.state, path: tilde(r.path) },
+    ...(r.state === "foreign" ? { note: "a folder dfly did not create is already there; rename or remove it, or pass --dir" } : {}),
+    ...(sub === "install" && !flags.dir && AGENT_TARGETS[agent as Agent].source === "third-party"
+      ? { note: "the .agents/skills path is from third-party documentation; if your agent does not pick it up, use --format agents-md" }
+      : {}),
+    help: sub === "install" && (r.state === "installed" || r.state === "updated") ? ["Restart your agent so it loads the skill"] : undefined,
   };
 }
 
-function showSkill(args: string[]): Record<string, unknown> {
-  const { flags, positionals } = parseFlags("skills show", args, {
-    refs: { type: "boolean", desc: "also print reference files" },
-    ref: { type: "string", desc: "print only this reference file (name without .md); use it when a shell truncates long output" },
-  });
-  const bundled = listBundled();
-  const name = positionals[0];
-  if (!name) {
-    throw new AxiError("a skill name is required", "VALIDATION_ERROR", [`dfly skills show <${bundled.join("|")}> [--refs]`]);
-  }
-  if (!bundled.includes(name)) {
-    throw new AxiError(`unknown skill: ${name}`, "VALIDATION_ERROR", [`available: ${bundled.join(", ")}`]);
-  }
-  const dir = join(bundledSkillsDir(), name);
+/** Instruction files `--format agents-md` may have written a pointer block into. */
+const POINTER_FILES = ["AGENTS.md", "GEMINI.md", "CONVENTIONS.md", ".github/copilot-instructions.md"];
+
+function uninstallEverywhere(): Record<string, unknown> {
+  const rows = [
+    ...AGENTS.flatMap((agent) =>
+      (["user", "project"] as const).map((scope) => {
+        const r = uninstallSkill(targetDir(agent, scope, process.cwd()));
+        return { what: `skill (${agent}, ${scope})`, state: r.state, path: tilde(r.path) };
+      }),
+    ),
+    ...POINTER_FILES.map((f) => ({ what: "pointer block", state: removeBlock(join(process.cwd(), f)), path: f })),
+  ];
+  const removed = rows.filter((r) => r.state === "removed");
+  const foreign = rows.filter((r) => r.state === "foreign");
+  const saved = listProfiles(defaultDeps.profilePath);
+  return {
+    removed: removed.length ? removed : "nothing: dfly is not installed in any agent, user or project, or in this folder's instruction files",
+    ...(foreign.length ? { skipped: foreign, note: "skipped folders that dfly did not create" } : {}),
+    count: `${removed.length} of ${rows.length} locations had dfly`,
+    help: [
+      ...(saved.length ? [`Saved connections stay in ${tilde(defaultDeps.profilePath)}; delete that file to remove them`] : []),
+      "Run `npm uninstall -g @dragonflydb/dfly` to remove the CLI itself",
+    ],
+  };
+}
+
+function list(): Record<string, unknown> {
+  const rows = AGENTS.flatMap((agent) =>
+    (["user", "project"] as const).map((scope) => {
+      const path = targetDir(agent, scope, process.cwd());
+      return { agent, scope, status: statusOf(path), path: tilde(join(path, SKILL)) };
+    }),
+  );
+  const installed = rows.filter((r) => r.status === "installed").length;
+  return {
+    skill: rows,
+    count: `${installed} of ${rows.length} locations have the current version`,
+    help:
+      installed === 0
+        ? ["Run `dfly skills install` (Claude Code), or `dfly skills install --agent agents` (Codex, Cursor, OpenCode, Copilot)"]
+        : rows.some((r) => r.status === "outdated")
+          ? ["Run `dfly skills install` with the same --agent and --scope to update the outdated copy"]
+          : undefined,
+  };
+}
+
+function show(args: string[]): Record<string, unknown> {
+  const { flags } = parseFlags("skills show", args, SHOW_FLAGS);
+  const dir = skillDir();
+  const refs = references();
+  const print = (text: string) => process.stdout.write(text.endsWith("\n") ? text : `${text}\n`);
   if (typeof flags.ref === "string") {
-    const refDir = join(dir, "references");
-    const have = existsSync(refDir) ? readdirSync(refDir).filter((f) => f.endsWith(".md")).map((f) => f.replace(/\.md$/, "")) : [];
     const want = flags.ref.replace(/\.md$/, "");
-    if (!have.includes(want)) throw new AxiError(`${name} has no reference named ${flags.ref}`, "VALIDATION_ERROR", [have.length ? `available: ${have.join(", ")}` : `${name} has no references`]);
-    const text = readFileSync(join(refDir, `${want}.md`), "utf8");
-    process.stdout.write(text.endsWith("\n") ? text : `${text}\n`);
+    if (!refs.includes(want)) throw new AxiError(`no reference named ${flags.ref}`, "VALIDATION_ERROR", [`references: ${refs.join(", ")}`]);
+    print(readFileSync(join(dir, "references", `${want}.md`), "utf8"));
     return {};
   }
   let out = readFileSync(join(dir, "SKILL.md"), "utf8");
   if (flags.refs) {
-    const refDir = join(dir, "references");
-    if (existsSync(refDir)) {
-      for (const f of readdirSync(refDir).sort()) {
-        const p = join(refDir, f);
-        if (statSync(p).isFile()) out += `\n\n---\n<!-- reference: references/${f} -->\n\n${readFileSync(p, "utf8")}`;
-      }
-    }
+    for (const r of refs) out += `\n\n---\n<!-- reference: ${r} -->\n\n${readFileSync(join(dir, "references", `${r}.md`), "utf8")}`;
   }
-  process.stdout.write(out.endsWith("\n") ? out : `${out}\n`);
-  void POINTER_BODY;
+  print(out);
   return {};
 }

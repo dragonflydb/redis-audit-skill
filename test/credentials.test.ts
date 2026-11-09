@@ -8,7 +8,6 @@ import { parseRedisUrl } from "../src/redis/url.js";
 const dir = mkdtempSync(join(tmpdir(), "dfly-cred-"));
 const deps = (over: Partial<Deps> = {}): Deps => ({
   env: {},
-  readStdin: () => "",
   runCommand: () => "",
   profilePath: join(dir, "credentials"),
   ...over,
@@ -41,7 +40,6 @@ describe("resolveTarget", () => {
     chmodSync(p, 0o600);
     const r = resolveTarget({ profile: "prod" }, deps());
     expect(r).toMatchObject({ host: "r.example.com", port: 6380, password: "pw1", tls: true, source: "profile:prod" });
-    expect(r.warnings).toEqual([]);
   });
 
   it("refuses a group/world-readable profile", () => {
@@ -51,16 +49,15 @@ describe("resolveTarget", () => {
     chmodSync(p, 0o600);
   });
 
-  it("uses a password file with --host", () => {
+  it("uses a password file with a password-less URL", () => {
     const f = join(dir, "pw");
     writeFileSync(f, "filepw\n");
-    const r = resolveTarget({ host: "h", passwordFile: f }, deps());
-    expect(r.password).toBe("filepw");
-    expect(r.warnings).toEqual([]);
+    const r = resolveTarget({ url: "rediss://h:6380", passwordFile: f }, deps());
+    expect(r).toMatchObject({ host: "h", port: 6380, tls: true, password: "filepw" });
   });
 
   it("runs --password-command", () => {
-    const r = resolveTarget({ host: "h", passwordCommand: "op read x" }, deps({ runCommand: () => "cmdpw\n" }));
+    const r = resolveTarget({ url: "redis://h", passwordCommand: "op read x" }, deps({ runCommand: () => "cmdpw\n" }));
     expect(r.password).toBe("cmdpw");
   });
 
@@ -74,20 +71,21 @@ describe("resolveTarget", () => {
   it("falls back to environment variables", () => {
     const r = resolveTarget({}, deps({ env: { REDIS_URL: "redis://:ambient@a.example.com" } }));
     expect(r).toMatchObject({ host: "a.example.com", password: "ambient", source: "env:REDIS_URL" });
-    expect(r.warnings).toEqual([]);
   });
 
-  it("warns, but still runs, when the secret is in argv", () => {
-    const r = resolveTarget({ url: "redis://:argvpw@x.example.com" }, deps());
-    expect(r.password).toBe("argvpw");
-    expect(r.warnings).toContain("credential_in_argv");
+  it("refuses a password on the command line, and points at dfly login", () => {
+    try {
+      resolveTarget({ url: "redis://:argvpw@x.example.com" }, deps());
+      expect.unreachable();
+    } catch (e) {
+      expect((e as CredentialError).code).toBe("SECRET_IN_ARGV");
+      expect((e as CredentialError).message).not.toContain("argvpw");
+      expect((e as CredentialError).help.join(" ")).toMatch(/dfly login/);
+    }
   });
 
-  it("refuses a secret in argv under --strict-secrets", () => {
-    expect(() => resolveTarget({ url: "redis://:pw@x", strictSecrets: true }, deps())).toThrow(CredentialError);
-    expect(() => resolveTarget({ host: "x", password: "pw" }, deps({ env: { DFLY_STRICT_SECRETS: "1" } }))).toThrow(
-      /command line/,
-    );
+  it("accepts a URL without a password on the command line", () => {
+    expect(resolveTarget({ url: "rediss://x.example.com:6380" }, deps())).toMatchObject({ host: "x.example.com", tls: true, password: undefined });
   });
 
   it("fails with usable hints when nothing is given", () => {

@@ -1,51 +1,97 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { POINTER_BODY } from "../src/skills/pointer.js";
 
 const bin = new URL("../bin/dfly.js", import.meta.url).pathname;
-const skills = new URL("../skills/", import.meta.url).pathname;
-const run = (args: string[], cwd: string) => execFileSync("node", [bin, ...args], { cwd, encoding: "utf8" });
+const skill = new URL("../skills/dfly/", import.meta.url).pathname;
+const run = (args: string[], cwd = tmpdir(), env: Record<string, string> = {}) =>
+  spawnSync(process.execPath, [bin, ...args], { cwd, encoding: "utf8", env: { ...process.env, DFLY_TELEMETRY: "0", ...env } });
 
-describe("harness neutrality", () => {
-  it("the review skills name no specific agent harness: they must read the same in any tool", () => {
-    // (the `dfly` CLI-reference skill may name harness flag values such as --agent gemini-cli; the review skills may not)
-    for (const d of readdirSync(skills).filter((n) => n !== "dfly")) {
-      const files = [join(skills, d, "SKILL.md"), ...(existsSync(join(skills, d, "references")) ? readdirSync(join(skills, d, "references")).map((f) => join(skills, d, "references", f)) : [])];
-      for (const f of files) expect(readFileSync(f, "utf8"), f).not.toMatch(/claude|cursor|codex|copilot|windsurf|gemini cli|anthropic/i);
-    }
+describe("skills show (no install needed: any agent can run it)", () => {
+  it("prints SKILL.md exactly", () => {
+    const r = run(["skills", "show"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout.trimEnd()).toBe(readFileSync(join(skill, "SKILL.md"), "utf8").trimEnd());
   });
 
-  it("`skills show` prints the exact SKILL.md, and --refs appends the reference files", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "dfly-show-"));
-    expect(run(["skills", "show", "redis-cost-audit"], cwd).trimEnd()).toBe(readFileSync(join(skills, "redis-cost-audit", "SKILL.md"), "utf8").trimEnd());
-    const withRefs = run(["skills", "show", "dragonfly-migration-check", "--refs"], cwd);
-    expect(withRefs).toContain("name: dragonfly-migration-check");
-    expect(withRefs).toContain("<!-- reference: references/compat.md -->");
-    expect(withRefs).toContain("AOF");
+  it("--ref prints one reference only; --refs appends every reference", () => {
+    const one = run(["skills", "show", "--ref", "code-review-checks"]);
+    expect(one.status).toBe(0);
+    expect(one.stdout).not.toContain("name: dfly");
+    expect(one.stdout.length).toBeGreaterThan(1000);
+    const all = run(["skills", "show", "--refs"]).stdout;
+    expect(all).toContain("name: dfly");
+    expect(all).toContain("<!-- reference: dragonfly-compat -->");
   });
 
-  it("`skills show` rejects unknown names with the list of valid ones", () => {
-    let out = "";
-    try { run(["skills", "show", "nope"], tmpdir()); } catch (e) { out = (e as { stdout: string }).stdout; }
-    expect(out).toContain("available:");
+  it("an unknown reference fails with exit 2 and lists the valid ones", () => {
+    const r = run(["skills", "show", "--ref", "nope"]);
+    expect(r.status).toBe(2);
+    expect(r.stdout).toContain("code-review");
+  });
+
+  it("a stray argument is refused, not ignored", () => {
+    const r = run(["skills", "show", "cache-code-review"]);
+    expect(r.status).toBe(2);
+    expect(r.stdout).toMatch(/unexpected argument/);
   });
 });
 
-describe("pointer block (AGENTS.md and friends)", () => {
-  it("is small enough for harnesses that cap instruction files", () => {
-    expect(POINTER_BODY.length).toBeLessThan(1500); // Windsurf caps rule files at 12,000 chars; Codex at 32 KiB in total
+describe("skills install", () => {
+  it("installs once, is a no-op the second time, and never touches a folder it did not create", () => {
+    const home = mkdtempSync(join(tmpdir(), "dfly-home-"));
+    const env = { HOME: home };
+    const first = run(["skills", "install"], home, env);
+    expect(first.stdout).toMatch(/state: installed/);
+    expect(existsSync(join(home, ".claude", "skills", "dfly", "SKILL.md"))).toBe(true);
+    expect(run(["skills", "install"], home, env).stdout).toMatch(/state: unchanged/);
+    expect(run(["skills"], home, env).stdout).toMatch(/claude-code,user,installed/);
+
+    const other = join(home, ".agents", "skills", "dfly");
+    mkdirSync(other, { recursive: true });
+    writeFileSync(join(other, "SKILL.md"), "mine");
+    expect(run(["skills", "install", "--agent", "agents"], home, env).stdout).toMatch(/state: foreign/);
+    expect(readFileSync(join(other, "SKILL.md"), "utf8")).toBe("mine");
+    expect(run(["skills", "uninstall", "--agent", "agents"], home, env).stdout).toMatch(/state: foreign/);
+    expect(existsSync(other)).toBe(true);
+
+    expect(run(["skills", "uninstall", "--agent", "claude-code"], home, env).stdout).toMatch(/state: removed/);
   });
 
-  it("points at pull-based commands only and forbids asking for secrets", () => {
-    expect(POINTER_BODY).toContain("npx -y @dragonflydb/dfly skills show cache-code-review --refs");
-    expect(POINTER_BODY).toMatch(/never ask the user for a Redis password/i);
-    expect(POINTER_BODY).toContain("npm i -g @dragonflydb/dfly");
+  it("uninstall with no flags removes dfly everywhere it can be, keeps the user's own files, and is a no-op the second time", () => {
+    const home = mkdtempSync(join(tmpdir(), "dfly-un-"));
+    const env = { HOME: home };
+    writeFileSync(join(home, "AGENTS.md"), "# Team rules\n");
+    run(["skills", "install"], home, env);
+    run(["skills", "install", "--agent", "gemini-cli"], home, env);
+    run(["skills", "install", "--format", "agents-md"], home, env);
+    const first = run(["skills", "uninstall"], home, env).stdout;
+    expect(first).toMatch(/"skill \(claude-code, user\)",removed/);
+    expect(first).toMatch(/"skill \(gemini-cli, user\)",removed/);
+    expect(first).toMatch(/pointer block,removed,AGENTS.md/);
+    expect(existsSync(join(home, ".claude", "skills", "dfly"))).toBe(false);
+    expect(readFileSync(join(home, "AGENTS.md"), "utf8").trim()).toBe("# Team rules");
+    expect(run(["skills", "uninstall"], home, env).stdout).toMatch(/0 of \d+ locations had dfly/);
   });
 
-  it("preserves the user's own content, is idempotent, and uninstalls cleanly", () => {
+  it("an unknown agent fails with exit 2 and names the valid ones", () => {
+    const r = run(["skills", "install", "--agent", "nope"]);
+    expect(r.status).toBe(2);
+    expect(r.stdout).toMatch(/claude-code, gemini-cli, agents/);
+  });
+});
+
+describe("pointer block for agents without skill support", () => {
+  it("is short, pulls the instructions, and forbids asking for secrets", () => {
+    expect(POINTER_BODY.length).toBeLessThan(1000); // some harnesses cap instruction files
+    expect(POINTER_BODY).toContain("npx -y @dragonflydb/dfly skills show");
+    expect(POINTER_BODY).toMatch(/never ask for a password/i);
+  });
+
+  it("keeps the user's own content, is idempotent, and uninstalls cleanly", () => {
     const cwd = mkdtempSync(join(tmpdir(), "dfly-ptr-"));
     writeFileSync(join(cwd, "AGENTS.md"), "# Team rules\n\nUse tabs.\n");
     run(["skills", "install", "--format", "agents-md"], cwd);
@@ -64,28 +110,5 @@ describe("pointer block (AGENTS.md and friends)", () => {
     expect(existsSync(join(cwd, "GEMINI.md"))).toBe(true);
     run(["skills", "uninstall", "--format", "agents-md", "--file", "GEMINI.md"], cwd);
     expect(existsSync(join(cwd, "GEMINI.md"))).toBe(false);
-  });
-
-  it("writes a Cursor rule with the .mdc extension and valid frontmatter", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "dfly-cur-"));
-    run(["skills", "install", "--format", "cursor-rule"], cwd);
-    const t = readFileSync(join(cwd, ".cursor", "rules", "dfly.mdc"), "utf8");
-    expect(t.startsWith("---\ndescription: ")).toBe(true);
-    expect(t).toContain("alwaysApply: false");
-  });
-});
-
-describe("skills show --ref", () => {
-  const run = (args: string[]) => spawnSync(process.execPath, [bin, "skills", "show", ...args], { encoding: "utf8", env: { ...process.env, DFLY_TELEMETRY: "0" } });
-  it("prints one reference file only", () => {
-    const r = run(["cache-code-review", "--ref", "checks"]);
-    expect(r.status).toBe(0);
-    expect(r.stdout.length).toBeGreaterThan(1000);
-    expect(r.stdout).not.toContain("name: cache-code-review");
-  });
-  it("lists the available references for an unknown one", () => {
-    const r = run(["cache-code-review", "--ref", "nope"]);
-    expect(r.status).toBe(2);
-    expect(r.stdout).toContain("checks");
   });
 });

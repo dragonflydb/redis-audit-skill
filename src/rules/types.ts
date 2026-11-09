@@ -1,18 +1,18 @@
 import type { Snapshot, SnapshotNode } from "../snapshot/build.js";
 
-export type Status = "firing" | "ok" | "insufficient_data";
-export type Severity = "info" | "warn" | "high";
+type Status = "firing" | "ok" | "insufficient_data";
+type Severity = "info" | "warn" | "high";
 /**
  * confirmed_now: measured in this sample window.
  * snapshot_only: true of this moment, but one snapshot cannot say how typical it is.
  * needs_history: cannot be concluded without a time series (e.g. 14 days of CloudWatch).
  * history_window: measured over the provider's time series (cloud mode), not just this moment.
  */
-export type Confidence = "confirmed_now" | "snapshot_only" | "needs_history" | "history_window";
+type Confidence = "confirmed_now" | "snapshot_only" | "needs_history" | "history_window";
 /** sourced: threshold comes from a vendor doc or widely used alert rule. heuristic: dfly's own choice, configurable. */
-export type Basis = "sourced" | "heuristic";
+type Basis = "sourced" | "heuristic";
 
-export type Evidence = Record<string, number | string | boolean | null | undefined>;
+type Evidence = Record<string, number | string | boolean | null | undefined>;
 
 export interface Outcome {
   status: Status;
@@ -34,7 +34,7 @@ export interface Finding extends Outcome {
   sources: string[];
 }
 
-export type WorkloadClass = "cache" | "queue" | "mixed" | "unknown";
+type WorkloadClass = "cache" | "queue" | "mixed" | "unknown";
 
 export interface Workload {
   class: WorkloadClass;

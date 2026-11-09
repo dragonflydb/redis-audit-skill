@@ -1,12 +1,12 @@
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-export interface SnapshotFile {
+interface SnapshotFile {
   file: string;
   modified: string;
 }
 
-export function findSnapshots(dir: string): SnapshotFile[] {
+function findSnapshots(dir: string): SnapshotFile[] {
   let names: string[] = [];
   try {
     names = readdirSync(dir).filter((n) => /^dfly-snapshot-.*\.json$/.test(n));
@@ -24,8 +24,8 @@ export function homeView(cwd: string): Record<string, unknown> {
   if (snaps.length === 0) {
     out.snapshots = "0 snapshots in this directory";
     out.help = [
-      "Run `dfly doctor --help` to see how to collect a read-only snapshot",
-      "Run `dfly skills show cache-code-review --refs` to read the code-review instructions, or `dfly skills install --help` to add them to your agent harness",
+      "Run `dfly doctor --help` to collect a read-only snapshot of a running instance",
+      "Run `dfly skills show` for the full audit instructions an agent follows (code review, snapshot, Dragonfly check)",
     ];
   } else {
     out.snapshots = snaps.slice(0, 5);

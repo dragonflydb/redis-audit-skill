@@ -1,8 +1,3 @@
----
-name: dragonfly-migration-check
-description: Honest Redis/Valkey/ElastiCache to Dragonfly compatibility check. Scans a repo for Redis commands, Lua scripts, modules, persistence settings and deploy files and writes a checklist (works as-is / needs a test / different on Dragonfly) plus a test plan. Use when someone is considering Dragonfly or comparing vendors. Read-only; never runs a migration or edits production config.
----
-
 # Dragonfly migration check
 
 Goal: tell the team, honestly, what would break or need testing if they moved to Dragonfly. This is a
@@ -11,15 +6,15 @@ compatibility review, not a pitch. It never migrates anything and never edits pr
 ## Rules
 
 - Read-only. Do not change files, deploy configs, infrastructure code or any running system.
-- Do not ask for passwords or API keys. Do not connect to their Redis.
+- Do not ask for passwords or API keys. Do not connect to any Redis except through `dfly doctor`, as in Step 3 of the main instructions.
 - Do not recommend a migration. State what is compatible, what needs a test, and what differs.
 - Anything not clearly documented as supported is **needs a test**, never "works as-is".
-- Write a draft document (for example `docs/dragonfly-migration-check.md`) only if the user asks. Otherwise reply in chat.
+- Reply in chat. Write a file only if the user explicitly asks, and never in production configuration.
 - Re-verify facts against the live docs before relying on them: Dragonfly's compatibility page changes. **If you cannot fetch
-  them (no network), say so in the report, rely on `references/compat.md` (`npx -y @dragonflydb/dfly skills show dragonfly-migration-check --ref compat` prints just that file), and label the compatibility source "not re-verified;
-  facts as recorded on <date in compat.md>". Never present the recorded date as today's check.**
+  them (no network), say so in the report, rely on `dragonfly-compat` (`dfly skills show --ref dragonfly-compat`), and label the compatibility source "not re-verified;
+  facts as recorded on <date in dragonfly-compat>". Never present the recorded date as today's check.**
   Start from https://www.dragonflydb.io/docs/command-reference/compatibility and read
-  `references/compat.md` (what was verified, when, and which items the docs do not state).
+  `dragonfly-compat` (what was verified, when, and which items the docs do not state).
 
 ## Steps
 
@@ -40,11 +35,11 @@ compatibility review, not a pitch. It never migrates anything and never edits pr
      (ElastiCache parameter groups, node types), CI. Report file paths and settings you found.
    - **Tooling that calls unsupported commands:** `redis-cli --hotkeys`, `--bigkeys` use OBJECT FREQ / SCAN;
      monitoring that uses LATENCY or MEMORY DOCTOR.
-2. **Optionally use a snapshot.** If a `dfly-snapshot-*.json` exists, its `commandstats` show which commands are
-   really executed in production (calls per command) and `modules`, `persistence.aof_enabled` show real settings.
-   Prefer that over guessing from code. If there is none and the user wants real command usage, tell them how to
-   get one: `npx -y @dragonflydb/dfly doctor --help`. Do not run it against production yourself unless they hand you a profile name.
-3. **Classify every finding** into exactly one bucket, using `references/compat.md`:
+2. **Optionally use a snapshot.** If a snapshot exists, `dfly doctor view <file> --full` shows, under `nodes[].t1`, the commands
+   really executed in production (`commandstats`, calls per command) and real settings (`modules`, `persistence.aof_enabled`).
+   Prefer that over guessing from code. If there is none and the user wants real command usage, collect one as in Step 3 of the
+   main instructions.
+3. **Classify every finding** into exactly one bucket, using `dragonfly-compat`:
    - **Works as-is**: documented as fully supported and nothing unusual about how it is used. Commands that appear only inside a Lua
      script are covered by that script's "needs a test" item, not listed here. This bucket may legitimately be empty: say so.
    - **Needs a test**: partial support, behaviour not stated in the docs, behaviour that depends on your data or
@@ -84,6 +79,6 @@ A numbered list the team can run in a **test environment** against a Dragonfly i
 3. Persistence: restart test with snapshots in place of AOF; measure data loss window against their requirement.
 4. Each "needs a test" item above gets a concrete assertion.
 5. Client library smoke tests (connection pool, pipelining, TLS, auth, failover handling) against Dragonfly.
-6. Load test with their real mix (see the redis-cost-audit instructions' load plan if a snapshot exists: `npx -y @dragonflydb/dfly skills show redis-cost-audit`) before any decision.
+6. Load test with their real mix (the `HEADROOM` load plan from the snapshot, if there is one) before any decision.
 
 State plainly that nothing here has been run and that no production system was touched.

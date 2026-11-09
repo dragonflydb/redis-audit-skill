@@ -25,7 +25,7 @@ export const defaultTokenDeps = (): TokenDeps => ({ env: process.env, run: defau
 
 const b64u = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 
-export interface Token {
+interface Token {
   token: string;
   /** where it came from, by name; never the value */
   source: string;

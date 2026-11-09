@@ -2,12 +2,12 @@
  * Second line of defense. The allowlist mapper should never emit these, but the file is only kept
  * if a plain text search of the final JSON finds none of the caller's secrets or identifiers.
  */
-export interface Forbidden {
+interface Forbidden {
   label: string;
   value: string | undefined;
 }
 
-export interface RedactResult {
+interface RedactResult {
   ok: boolean;
   /** Labels only; the matched text itself is never reported. */
   hits: string[];

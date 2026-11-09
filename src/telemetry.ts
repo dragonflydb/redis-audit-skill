@@ -23,7 +23,7 @@ export interface TelemetryEnv {
   stderr: (s: string) => void;
 }
 
-export const defaultTelemetryEnv = (): TelemetryEnv => ({
+const defaultTelemetryEnv = (): TelemetryEnv => ({
   env: process.env,
   dir: join(homedir(), ".config", "dfly"),
   key: process.env.DFLY_POSTHOG_KEY ?? POSTHOG_KEY,

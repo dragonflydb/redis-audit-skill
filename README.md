@@ -1,6 +1,6 @@
 # dfly: read-only audit for Redis, Valkey and cloud caches, built for AI coding agents
 
-`dfly` is an open-source command-line tool and a set of agent instructions that audit how your code and your running cache use Redis, Valkey, Amazon ElastiCache, Google Memorystore or Azure Cache. It runs on your machine, only ever reads, and never sees a password if you don't want it to. It is built for coding agents such as Claude Code, Cursor, Codex, Copilot, Gemini CLI, Windsurf, Cline and Aider, and works just as well from a plain terminal.
+`dfly` is an open-source command-line tool and a set of agent instructions that audit how your code and your running cache use Redis, Valkey, Dragonfly, Amazon ElastiCache, Google Memorystore or Azure Cache. It runs on your machine, only ever reads, and never sees a password if you don't want it to. It is built for coding agents such as Claude Code, Cursor, Codex, Copilot, Gemini CLI, Windsurf, Cline and Aider, and works just as well from a plain terminal.
 
 - **It reviews your code** for cache mistakes (writes with no TTL, one call per item in a loop, a client built per request, missing timeouts) and points at the file and line.
 - **It reads the instance without changing it.** Every command is checked against a fixed read-only allowlist before it is sent. The result is a sanitized snapshot with no key names, values, hosts or passwords.
@@ -14,6 +14,14 @@
 ### Let your agent do it
 
 Paste the prompt in [docs/audit-prompt.md](docs/audit-prompt.md) into your coding agent. It checks whether `dfly` is installed, reviews your code, and, only if you say yes, helps you collect a snapshot of the running instance with your own credentials. Your agent never handles a password.
+
+### Or install it once and just ask
+
+```sh
+dfly skills install        # Claude Code; see "Use it from any agent harness" for the others
+```
+
+From then on the agent loads the skill by itself when you ask "is our Redis OK?", "review how we use the cache" or "could we move to Dragonfly?".
 
 ### Or run it yourself
 
@@ -61,7 +69,13 @@ Findings carry a confidence (`confirmed_now`, `snapshot_only`, `needs_history`, 
 | Amazon ElastiCache | `--cloud aws`: node type, configuration and 14 days of CloudWatch with your AWS login. Optional live read, including IAM auth | No (for `--cloud`) |
 | Google Memorystore (Redis, Redis Cluster, Valkey) | `--cloud gcp`: 14 days of Cloud Monitoring with your `gcloud` login | No |
 | Azure Cache for Redis and Azure Managed Redis | `--cloud azure` with your `az` login | No |
+| Dragonfly | Live, like Redis. CPU is judged across all threads (Dragonfly has no single command thread); fork and expiry-cycle checks are skipped because they do not apply | Only if your server has one |
+| Redis Cloud | Live, with a read-only user created in the Redis Cloud console. No provider-metrics mode | Yes (a read-only user) |
+| ElastiCache Serverless | Live with `--aws-iam --serverless` from inside the VPC; no `--cloud` history | No (IAM token) |
 | Anything only reachable from a bastion | `dfly doctor script` prints a read-only script; run it there and parse the output with `--from-file` | Used on the bastion only |
+| A cache another team runs | `dfly doctor access --deployment sre-managed`: three hand-off options and a message to send them | No |
+
+`dfly doctor access` lists, for each of these, the network path, the exact read-only ACL or IAM role, what is never needed, and how far that path has been tested.
 
 Provider modes read metrics through the provider's API. They never connect to the cache, so they work for private networks.
 
@@ -114,7 +128,7 @@ dfly doctor acl --provider elasticache --engine valkey    # the minimal read-onl
 
 ### Credentials
 
-Give an agent a name or a path, never a secret: `--profile <name>` (reads `~/.config/dfly/credentials`, which must be `chmod 600`), `--password-file`, `--url-file`, `--password-command`, `--env-file`, or an exported `REDIS_URL`. A password passed in argv still works but is recorded as a warning, and `--strict-secrets` refuses it. GCP and Azure tokens come from `gcloud` or `az` (or application default credentials, a service principal or the metadata service); `dfly` never stores or prints one.
+Give an agent a name or a path, never a secret. The simplest is `dfly login <name>`, run in your own terminal: it asks for the URL and the password at a hidden prompt and saves them to `~/.config/dfly/credentials` (`chmod 600`), and anyone, including an agent, then uses `--profile <name>`. Also: `--password-file`, `--url-file`, `--password-command`, `--env-file`, or an exported `REDIS_URL`. A password on the command line is refused. GCP and Azure tokens come from `gcloud` or `az` (or application default credentials, a service principal or the metadata service); `dfly` never stores or prints one.
 
 ## What `dfly` never does
 
@@ -141,25 +155,30 @@ Every check, its threshold and its source: `dfly doctor rules` and [docs/researc
 
 ## Use it from any agent harness
 
-The CLI prints TOON or markdown on stdout, asks no questions and uses exit codes, and the skills are plain markdown, so any harness that can run a shell command works. The pull route needs nothing installed: the agent runs `dfly skills show <name> [--refs]`.
+There is one skill, `dfly`. Once an agent has it, the agent picks it up by itself when someone asks about Redis, Valkey, Dragonfly or a
+cache, and decides when to review code, collect a snapshot or check Dragonfly compatibility, loading its references (`code-review`,
+`code-review-checks`, `snapshot-report`, `cli`, `dragonfly-move`, `dragonfly-compat`) only when it needs them. Nothing has to be
+installed for it to work: any agent that can run a shell command can run `dfly skills show [--ref <name> | --refs]`.
 
-| Harness | Persistent setup (optional) | Notes |
-|---|---|---|
-| Codex, Cursor, Copilot, Windsurf, Cline, Roo, Gemini CLI, Aider, Zed, OpenCode and others | `dfly skills install --format agents-md` writes a short pointer block into `AGENTS.md` | Gemini needs `context.fileName` to include it, Aider needs `read: AGENTS.md`; or use `--file GEMINI.md`, `--file CONVENTIONS.md` or `--file .github/copilot-instructions.md` |
-| Cursor | `dfly skills install --format cursor-rule` writes `.cursor/rules/dfly.mdc` | Cursor requires the `.mdc` extension |
-| Claude Code | `dfly skills install` puts `SKILL.md` files in `~/.claude/skills` | vendor-documented path |
-| Gemini CLI | `dfly skills install --agent gemini-cli` | vendor-documented path |
-| Others with `.agents/skills` | `dfly skills install --agent agents` | path from a third-party table, not vendor docs |
+| Agent | Install once |
+|---|---|
+| Claude Code, as a plugin | `/plugin marketplace add dragonflydb/dfly`, then `/plugin install dfly@dragonflydb` |
+| Claude Code | `dfly skills install` (add `--scope project` for this repository only) |
+| Any agent supported by the `skills` CLI | `npx skills add dragonflydb/dfly` |
+| Gemini CLI | `dfly skills install --agent gemini-cli` |
+| Codex, Cursor, OpenCode, Copilot (`.agents/skills`) | `dfly skills install --agent agents` (this path comes from third-party docs) |
+| Anything else (Windsurf, Cline, Aider...) | `dfly skills install --format agents-md [--file GEMINI.md\|CONVENTIONS.md\|.github/copilot-instructions.md]` writes a short pointer to `dfly skills show` |
 
-If your agent's sandbox has no network (Codex defaults to network off), install once with `npm i -g @dragonflydb/dfly` and run `dfly ...` instead of `npx -y`. Whether harnesses other than Claude Code and Gemini CLI read `SKILL.md` is not confirmed from vendor docs, which is why the `show` and `AGENTS.md` routes exist.
-
-The skills: `cache-code-review` (code), `redis-cost-audit` (explain a snapshot), `dragonfly-migration-check` (only if you are weighing a move), and `dfly` (how to drive the CLI).
+`dfly skills` shows where the skill is installed and whether a copy is outdated. If your agent's sandbox has no network, install once
+with `npm i -g @dragonflydb/dfly` and run `dfly ...` instead of `npx -y @dragonflydb/dfly ...`.
 
 ## What is tested and what is not
 
 | Area | State |
 |---|---|
 | Redis 6.2 and 7.4, Valkey 8.1: live, TLS, cluster, Sentinel, offline file | Tested against real servers in Docker |
+| Dragonfly df-v2.1 | Live in Docker, under about 1M ops/s, and with its minimal ACL user |
+| Redis Cloud, ElastiCache Serverless | Not tested |
 | Largest real server tested | 15 million keys, 2.7 GB, about 8,000 clients. Not tested on tens or hundreds of GB, or large clusters |
 | Counter resets, restarts and connection limit during a sample | Handled and tested |
 | ElastiCache (`--cloud aws`) | Tested against an AWS emulator, not a real account. ElastiCache accepting `dfly`'s IAM token is unverified |
@@ -176,13 +195,13 @@ Off until a PostHog project token is set in `src/telemetry-config.ts`. When on, 
 ## Uninstall
 
 ```sh
-# first, remove whatever you installed into your agent (each command only touches what dfly wrote)
-dfly skills uninstall                       # skills under ~/.claude/skills
-dfly skills uninstall --format agents-md    # the pointer block in ./AGENTS.md; your own content stays
-dfly skills uninstall --format cursor-rule  # .cursor/rules/dfly.mdc
-
-npm uninstall -g @dragonflydb/dfly          # then remove the CLI
+dfly skills uninstall              # removes the skill from every agent (user and project) and the pointer block in this folder's instruction files
+npm uninstall -g @dragonflydb/dfly # then the CLI itself
 ```
+
+`dfly skills uninstall` only removes what dfly installed: a folder it did not create is skipped, and your own text in `AGENTS.md` stays.
+Claude Code plugin users: `/plugin uninstall dfly@dragonflydb`. Connections you saved with `dfly login` stay in `~/.config/dfly/credentials`;
+delete that file to remove them.
 
 Snapshots are ordinary files named `dfly-snapshot-*.json` in the directory where you ran `dfly doctor`; delete them like any file.
 
@@ -210,4 +229,4 @@ Source layout: `src/redis` (client, allowlist, credentials), `src/collect` (live
 
 ## License
 
-Apache-2.0, pending confirmation. A `LICENSE` file has not been added yet.
+Apache-2.0. See [LICENSE](LICENSE).

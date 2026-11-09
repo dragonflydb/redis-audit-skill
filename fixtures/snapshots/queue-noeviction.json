@@ -181,6 +181,7 @@
         "sync_full_delta": 0,
         "sync_partial_err_delta": 0,
         "oom_errors_delta": 0,
+        "rejected_per_sec": 0,
         "used_pct_of_max": 97,
         "evictable_pct_of_max": 97,
         "keys_total": 5000,

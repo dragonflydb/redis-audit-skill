@@ -2,31 +2,20 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname } from "node:path";
 
 /**
- * Harness-neutral entry point. SKILL.md is only confirmed for some agents, but nearly every harness reads a plain
- * markdown instruction file (AGENTS.md, or Cursor's .mdc rules, Copilot's copilot-instructions.md, Aider's CONVENTIONS.md...).
- * This block is deliberately short (some harnesses cap instruction files: Windsurf 12,000 chars/file, Codex 32 KiB total) and
- * tells the agent to PULL the full instructions with a shell command, so they are always the current version.
+ * For agents without skill support: nearly every harness reads a markdown instruction file (AGENTS.md, GEMINI.md,
+ * CONVENTIONS.md...). The block is short, because some harnesses cap these files, and it makes the agent PULL the full
+ * instructions with a shell command, so they are always the current version.
  */
-export const BEGIN = "<!-- dfly:begin -->";
-export const END = "<!-- dfly:end -->";
+const BEGIN = "<!-- dfly:begin -->";
+const END = "<!-- dfly:end -->";
 
-export const POINTER_BODY = `## Redis / Valkey / ElastiCache review (dfly)
-When asked to review how this project uses Redis or a cache, to check whether a running Redis/ElastiCache/Memorystore/Azure cache is the right size or can take more traffic, or to check Dragonfly compatibility, do not improvise: load the instructions with a shell command and follow them.
-- Code review: \`npx -y @dragonflydb/dfly skills show cache-code-review --refs\`
-- Explain a snapshot, sizing, headroom: \`npx -y @dragonflydb/dfly skills show redis-cost-audit\`
-- Dragonfly compatibility check: \`npx -y @dragonflydb/dfly skills show dragonfly-migration-check --refs\`
-- How to use the CLI: \`npx -y @dragonflydb/dfly skills show dfly\`
-Rules: never ask the user for a Redis password or API key, never run anything against production on your own, and never edit production configuration. If your sandbox blocks network access, install once with \`npm i -g @dragonflydb/dfly\` and run \`dfly ...\` instead of \`npx -y @dragonflydb/dfly ...\`.`;
+export const POINTER_BODY = `## Redis, Valkey, Dragonfly and cloud caches (dfly)
+When asked to review how this project uses Redis or a cache, whether a running Redis, Valkey, Dragonfly, ElastiCache, Memorystore or Azure cache is the right size or will cope with more traffic, or whether Dragonfly is worth testing, do not improvise: run \`npx -y @dragonflydb/dfly skills show\` and follow those instructions.
+Never ask for a password or API key, run nothing against production except dfly's read-only commands and only after the user agrees, and never edit production configuration.`;
 
-export const block = () => `${BEGIN}\n${POINTER_BODY}\n${END}\n`;
+const block = () => `${BEGIN}\n${POINTER_BODY}\n${END}\n`;
 
-export const CURSOR_RULE = `---
-description: Review Redis/Valkey/ElastiCache usage, size a running cache, or check Dragonfly compatibility using dfly
-alwaysApply: false
----
-${block()}`;
-
-export type PointerResult = "created" | "updated" | "unchanged" | "removed" | "not_installed";
+type PointerResult = "created" | "updated" | "unchanged" | "removed" | "not_installed";
 
 /** Insert or replace the managed block, leaving everything else in the file untouched. */
 export function upsertBlock(file: string): PointerResult {
@@ -34,9 +23,8 @@ export function upsertBlock(file: string): PointerResult {
   const cur = exists ? readFileSync(file, "utf8") : "";
   const a = cur.indexOf(BEGIN);
   const b = cur.indexOf(END);
-  let next: string;
-  if (a !== -1 && b > a) next = cur.slice(0, a) + block().trimEnd() + cur.slice(b + END.length);
-  else next = cur ? `${cur.replace(/\s*$/, "")}\n\n${block()}` : block();
+  const next =
+    a !== -1 && b > a ? cur.slice(0, a) + block().trimEnd() + cur.slice(b + END.length) : cur ? `${cur.replace(/\s*$/, "")}\n\n${block()}` : block();
   if (next === cur) return "unchanged";
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, next);
@@ -49,16 +37,8 @@ export function removeBlock(file: string): PointerResult {
   const a = cur.indexOf(BEGIN);
   const b = cur.indexOf(END);
   if (a === -1 || b < a) return "not_installed";
-  const next = (cur.slice(0, a) + cur.slice(b + END.length)).replace(/\n{3,}/g, "\n\n").replace(/^\s+|\s+$/g, "");
-  if (next === "" || next.startsWith("---\ndescription: Review Redis")) rmSync(file); // a file we created entirely
+  const next = (cur.slice(0, a) + cur.slice(b + END.length)).replace(/\n{3,}/g, "\n\n").trim();
+  if (next === "") rmSync(file); // the file held only our block
   else writeFileSync(file, `${next}\n`);
   return "removed";
-}
-
-export function writeCursorRule(file: string): PointerResult {
-  const cur = existsSync(file) ? readFileSync(file, "utf8") : undefined;
-  if (cur === CURSOR_RULE) return "unchanged";
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, CURSOR_RULE);
-  return cur === undefined ? "created" : "updated";
 }

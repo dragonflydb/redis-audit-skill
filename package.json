@@ -1,7 +1,7 @@
 {
   "name": "@dragonflydb/dfly",
   "version": "0.1.0",
-  "description": "Dragonfly CLI: read-only evaluation of existing Redis, Valkey and ElastiCache deployments",
+  "description": "Read-only audit of Redis, Valkey, Dragonfly and managed caches (ElastiCache, Memorystore, Azure), with agent skills",
   "type": "module",
   "bin": {
     "dfly": "bin/dfly.js"
@@ -22,7 +22,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "gen:skill": "npm run build && node scripts/gen-skill.mjs",
     "check:skill": "npm run build && node scripts/gen-skill.mjs --check",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "lint:dead": "knip"
   },
   "repository": {
     "type": "git",
@@ -55,6 +56,7 @@
     "@smithy/protocol-http": "^5.6.2",
     "@smithy/signature-v4": "^5.7.4",
     "@types/node": "^26.6.6",
+    "knip": "^6.44.2",
     "typescript": "^7.0.2",
     "vitest": "^5.0.5"
   }

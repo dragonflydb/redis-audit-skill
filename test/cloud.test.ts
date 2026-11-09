@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { aggregate, nodeTypeTable, type CloudData, type CloudNode } from "../src/collect/cloud-aws.js";
+import { nodeTypeTable } from "../src/collect/cloud-aws.js";
+import { aggregate, type CloudData, type CloudNode } from "../src/collect/cloud-types.js";
 import { buildCloudSnapshot, type Snapshot } from "../src/snapshot/build.js";
 import { evaluate } from "../src/rules/engine.js";
 import { smallerNodeType } from "../src/rules/cloud.js";
@@ -196,7 +197,7 @@ const moto = process.env.DFLY_TEST_MOTO;
 const bin = new URL("../bin/dfly.js", import.meta.url).pathname;
 function cli(args: string[]): { out: string; status: number } {
   try {
-    return { out: execFileSync("node", [bin, "doctor", "--aws-endpoint", moto!, "--region", "us-east-1", ...args], { env: { ...process.env, AWS_ACCESS_KEY_ID: "test", AWS_SECRET_ACCESS_KEY: "test" }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }), status: 0 };
+    return { out: execFileSync("node", [bin, "doctor", "--region", "us-east-1", ...args], { env: { ...process.env, DFLY_AWS_ENDPOINT: moto!, AWS_ACCESS_KEY_ID: "test", AWS_SECRET_ACCESS_KEY: "test" }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }), status: 0 };
   } catch (e) {
     return { out: (e as { stdout: string }).stdout ?? "", status: (e as { status: number }).status };
   }

@@ -8,11 +8,20 @@ import {
   type NodeSample,
 } from "./schema.js";
 
-function pick<T extends readonly string[]>(src: Record<string, string> | undefined, fields: T) {
+/**
+ * `nonNegative`: counters and gauges can never be below zero. Dragonfly reports -1 for fields it does not track
+ * (rejected_connections, instantaneous_*_kbps); a -1 there means "not reported", never a value.
+ */
+const ERROR_CODES = new Set([
+  "OOM", "BUSY", "BUSYKEY", "CROSSSLOT", "MOVED", "ASK", "NOPERM", "READONLY", "WRONGTYPE", "ERR", "NOSCRIPT", "LOADING", "MASTERDOWN",
+  "EXECABORT", "NOAUTH", "WRONGPASS", "TRYAGAIN", "CLUSTERDOWN", "MISCONF", "NOREPLICAS", "NOGROUP", "UNBLOCKED", "NOTBUSY", "OTHER",
+]);
+
+function pick<T extends readonly string[]>(src: Record<string, string> | undefined, fields: T, nonNegative = false) {
   const out: Record<string, number> = {};
   for (const f of fields) {
     const v = num(src?.[f]);
-    if (v !== undefined) out[f] = v;
+    if (v !== undefined && !(nonNegative && v < 0)) out[f] = v;
   }
   return out as Partial<Record<T[number], number>>;
 }
@@ -46,16 +55,18 @@ export function mapInfo(info: InfoSections): NodeSample {
 
   const sample: NodeSample = {
     engine,
-    version: server.valkey_version ?? server.redis_version ?? server.dragonfly_version,
+    // Valkey and Dragonfly keep a Redis-compatible redis_version (7.2.4, 7.4.0) for client libraries: their own field is the real one
+    version: server.valkey_version ?? server.dragonfly_version ?? server.redis_version,
     mode: server.redis_mode,
     uptime_s: num(server.uptime_in_seconds),
     io_threads_active: num(server.io_threads_active),
+    thread_count: engine === "dragonfly" ? num(server.thread_count) : undefined,
     role: repl.role,
     cluster_enabled: info.cluster?.cluster_enabled === "1",
     memory: { ...pick(mem, MEMORY_FIELDS), ...(mem.maxmemory_policy ? { maxmemory_policy: mem.maxmemory_policy } : {}) },
-    stats: pick(info.stats, STATS_FIELDS),
-    clients: pick(info.clients, CLIENT_FIELDS),
-    cpu: pick(info.cpu, CPU_FIELDS),
+    stats: pick(info.stats, STATS_FIELDS, true),
+    clients: pick(info.clients, CLIENT_FIELDS, true),
+    cpu: pick(info.cpu, CPU_FIELDS, true),
     replication: {
       connected_slaves: num(repl.connected_slaves),
       master_repl_offset: num(repl.master_repl_offset),
@@ -99,10 +110,15 @@ export function mapInfo(info: InfoSections): NodeSample {
     };
   }
 
+  // Error names come from the server (and EVAL can invent them), so only a fixed list of standard codes is kept; anything
+  // else is summed under OTHER. Dragonfly lists them as bare lines ("Out of memory:2040") rather than errorstat_X:count=N.
   for (const [k, v] of Object.entries(info.errorstats ?? {})) {
-    if (!k.startsWith("errorstat_")) continue;
-    const c = num(parseKv(v).count);
-    if (c !== undefined) sample.errorstats[k.slice(10)] = c;
+    const redisStyle = k.startsWith("errorstat_");
+    const count = num(redisStyle ? parseKv(v).count : v);
+    if (count === undefined) continue;
+    const name = redisStyle ? k.slice(10) : /^out of memory$/i.test(k) ? "OOM" : "OTHER";
+    const key = ERROR_CODES.has(name) ? name : "OTHER";
+    sample.errorstats[key] = (sample.errorstats[key] ?? 0) + count;
   }
 
   for (const [k, v] of Object.entries(info.modules ?? {})) {

@@ -27,6 +27,9 @@ export class CollectError extends Error {
 
 export interface Extras {
   slowlog_len?: number;
+  /** slow-log settings, read once so the slow-log check knows its threshold and ring size */
+  slowlog_slower_than_usec?: number;
+  slowlog_max_len?: number;
   dbsize?: number;
   cluster_state?: string;
   cluster_known_nodes?: number;
@@ -94,7 +97,7 @@ function kvText(reply: Reply): Record<string, string> {
   return out;
 }
 
-export interface Opened {
+interface Opened {
   client: RespClient;
   auth_not_required: boolean;
   rtt_ms: number;
@@ -120,11 +123,14 @@ export async function openClient(opts: LiveOptions): Promise<Opened> {
     const { code, message } = safeConnectError(e);
     const help =
       code === "TLS_MISMATCH"
-        ? ["the server may require TLS: try a rediss:// URL or --tls"]
+        ? ["the server may require TLS: try a rediss:// URL"]
         : code === "TLS_VERIFY"
           ? ["through a tunnel, pass --tls-servername <real-endpoint-host>; custom CA: --tls-ca <file>"]
           : code === "UNREACHABLE"
-            ? ["ElastiCache and Memorystore are only reachable inside their VPC: see `dfly doctor --help` for tunnels, `dfly doctor script`, or --cloud"]
+            ? [
+                "check that the server is running and the host and port are right",
+                "inside a VPC (ElastiCache, Memorystore): dfly doctor --cloud <aws|gcp|azure> ..., or dfly doctor script on a host that can reach it",
+              ]
             : [];
     throw new CollectError(message, code, help);
   }
@@ -167,7 +173,7 @@ export async function openClient(opts: LiveOptions): Promise<Opened> {
     throw new CollectError(
       reason === "TIMEOUT" ? "the server stopped answering" : "the connection was closed by the server",
       reason,
-      target.tls ? [] : ["the server may require TLS: try a rediss:// URL or --tls"],
+      target.tls ? [] : ["the server may require TLS: try a rediss:// URL"],
     );
   }
 }
@@ -175,22 +181,27 @@ export async function openClient(opts: LiveOptions): Promise<Opened> {
 export async function collectLive(opts: LiveOptions): Promise<NodeCollection> {
   const { target } = opts;
   const log = opts.log ?? (() => undefined);
-  const { client, auth_not_required, rtt_ms } = await openClient(opts);
-  void target;
+  const opened = await openClient(opts);
+  let client = opened.client;
+  const { auth_not_required, rtt_ms } = opened;
 
   const probes: Probe[] = [];
+  // CONFIG GET is labelled with its parameter, so the three reads stay distinguishable in the snapshot.
+  const label = (cmd: string[]) => (cmd[0].toUpperCase() === "CONFIG" ? cmd.slice(0, 3).join(" ").replace(/^config get/i, "CONFIG GET") : cmd.slice(0, 2).join(" ").toUpperCase());
   const probe = async (cmd: string[], record = true): Promise<Reply> => {
     let r: Reply;
     try {
       r = await client.send(cmd);
     } catch (e) {
       if ((e as { code?: string }).code === "TIMEOUT") {
-        if (record) probes.push({ command: cmd.slice(0, 2).join(" ").toUpperCase(), status: "timeout" });
+        if (record) probes.push({ command: label(cmd), status: "timeout" });
+        // The client dropped the connection (a late reply would otherwise answer the next command): open a fresh one.
+        client = (await openClient(opts)).client;
         return new RedisError("timeout");
       }
       throw e;
     }
-    if (record) probes.push({ command: cmd.slice(0, 2).join(" ").toUpperCase(), status: statusOf(r) });
+    if (record) probes.push({ command: label(cmd), status: statusOf(r) });
     return r;
   };
 
@@ -198,8 +209,12 @@ export async function collectLive(opts: LiveOptions): Promise<NodeCollection> {
   try {
     const rtt = rtt_ms;
 
-    const readOnce = async (first: boolean): Promise<{ sample: NodeSample; extras: Extras }> => {
+    const readOnce = async (first: boolean): Promise<{ sample: NodeSample; extras: Extras; at: number }> => {
+      const sent = Date.now();
       const infoReply = await client.send(["INFO", "ALL"]);
+      // Rates are deltas between the two INFO replies, so time them, not the probes around them: on a busy or distant
+      // server DBSIZE, MEMORY STATS and SLOWLOG can take seconds and would otherwise skew every rate.
+      const at = (sent + Date.now()) / 2;
       if (infoReply instanceof RedisError || typeof infoReply !== "string") {
         throw new CollectError("INFO is not available for this user", "INFO_DENIED", [
           "run `dfly doctor acl --provider <self|elasticache>` to print a minimal read-only ACL",
@@ -207,6 +222,11 @@ export async function collectLive(opts: LiveOptions): Promise<NodeCollection> {
       }
       const sample = mapInfo(parseInfo(infoReply));
       const extras: Extras = {};
+      if (sample.clients.maxclients === undefined) {
+        // Older Redis and Dragonfly leave maxclients out of INFO; CONFIG GET maxclients is on the read-only allowlist.
+        const mc = await probe(["CONFIG", "GET", "maxclients"], first);
+        if (Array.isArray(mc) && mc.length >= 2 && Number(mc[1]) > 0) sample.clients.maxclients = Number(mc[1]);
+      }
 
       const slow = await probe(["SLOWLOG", "LEN"], first);
       if (typeof slow === "number") extras.slowlog_len = slow;
@@ -215,11 +235,16 @@ export async function collectLive(opts: LiveOptions): Promise<NodeCollection> {
       if (!(hist instanceof RedisError)) extras.histograms = parseHistograms(hist);
 
       if (first) {
+        const cfg = async (name: string): Promise<number | undefined> => {
+          const r = await probe(["CONFIG", "GET", name]);
+          return Array.isArray(r) && r.length >= 2 && r[1] !== null && Number.isFinite(Number(r[1])) ? Number(r[1]) : undefined;
+        };
+        extras.slowlog_slower_than_usec = await cfg("slowlog-log-slower-than");
+        extras.slowlog_max_len = await cfg("slowlog-max-len");
         const db = await probe(["DBSIZE"]);
         if (typeof db === "number") extras.dbsize = db;
         extras.rtt_ms = { min: rtt, avg: rtt, max: rtt };
         await probe(["LATENCY", "LATEST"]);
-        await probe(["MEMORY", "STATS"]);
         if (sample.cluster_enabled) {
           const c = await probe(["CLUSTER", "INFO"]);
           const kv = kvText(c);
@@ -228,16 +253,15 @@ export async function collectLive(opts: LiveOptions): Promise<NodeCollection> {
           extras.cluster_size = kv.cluster_size ? Number(kv.cluster_size) : undefined;
         }
       }
-      return { sample, extras };
+      return { sample, extras, at };
     };
 
     log(`sampling for ${opts.sampleS}s (read-only; ${probes.length} probes so far)`);
     const a = await readOnce(true);
     firstReadDone = true;
-    const start = Date.now();
-    await sleep(opts.sampleS * 1000);
+    await sleep(Math.max(0, opts.sampleS * 1000 - (Date.now() - a.at)));
     const b = await readOnce(false);
-    const window_s = Math.max(1, (Date.now() - start) / 1000);
+    const window_s = Math.max(1, (b.at - a.at) / 1000);
     return { t0: a.sample, t1: b.sample, window_s, extras0: a.extras, extras1: b.extras, probes, auth_not_required };
   } catch (e) {
     if (e instanceof CollectError) throw e;
@@ -254,7 +278,7 @@ export async function collectLive(opts: LiveOptions): Promise<NodeCollection> {
     throw new CollectError(
       reason === "TIMEOUT" ? "the server stopped answering" : "the connection was closed by the server",
       reason,
-      target.tls ? [] : ["the server may require TLS: try a rediss:// URL or --tls"],
+      target.tls ? [] : ["the server may require TLS: try a rediss:// URL"],
     );
   } finally {
     client.close();

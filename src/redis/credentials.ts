@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { tilde } from "../output/tilde.js";
 import { parseRedisUrl, type Target } from "./url.js";
 
 export class CredentialError extends Error {
@@ -14,34 +15,26 @@ export class CredentialError extends Error {
   }
 }
 
-export interface CredentialInput {
+interface CredentialInput {
+  /** a URL WITHOUT a password: passwords on the command line are refused */
   url?: string;
-  host?: string;
-  port?: number;
   user?: string;
-  password?: string;
-  tls?: boolean;
   profile?: string;
   passwordFile?: string;
   urlFile?: string;
   passwordCommand?: string;
-  passwordStdin?: boolean;
-  urlStdin?: boolean;
   envFile?: string;
   envKey?: string;
-  strictSecrets?: boolean;
 }
 
 export interface Deps {
   env: Record<string, string | undefined>;
-  readStdin: () => string;
   runCommand: (cmd: string) => string;
   profilePath: string;
 }
 
 export const defaultDeps: Deps = {
   env: process.env,
-  readStdin: () => readFileSync(0, "utf8"),
   runCommand: (cmd) => execFileSync("/bin/sh", ["-c", cmd], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }),
   profilePath: join(homedir(), ".config", "dfly", "credentials"),
 };
@@ -49,7 +42,6 @@ export const defaultDeps: Deps = {
 export interface Resolved extends Target {
   /** Where the secret came from, by name. Never the secret. */
   source: string;
-  warnings: string[];
   tlsCa?: string;
 }
 
@@ -97,7 +89,6 @@ function fromEnvFile(path: string, key: string): string {
  * The agent should only ever need to pass a profile name, a file path, or a command name.
  */
 export function resolveTarget(input: CredentialInput, deps: Deps = defaultDeps): Resolved {
-  const warnings: string[] = [];
   let base: Target | undefined;
   let source = "";
   let tlsCa: string | undefined;
@@ -119,12 +110,12 @@ export function resolveTarget(input: CredentialInput, deps: Deps = defaultDeps):
       st = statSync(deps.profilePath);
     } catch {
       throw new CredentialError("no credentials file found", "PROFILE_MISSING", [
-        `create ${deps.profilePath.replace(homedir(), "~")} with a [${input.profile}] section (url=... or host/port/password)`,
+        `create ${tilde(deps.profilePath)} with a [${input.profile}] section (url=... or host/port/password)`,
       ]);
     }
     if (st.mode & 0o077) {
       throw new CredentialError("credentials file is readable by other users", "PROFILE_PERMISSIONS", [
-        `chmod 600 ${deps.profilePath.replace(homedir(), "~")}`,
+        `chmod 600 ${tilde(deps.profilePath)}`,
       ]);
     }
     const sec = parseIni(readFileSync(deps.profilePath, "utf8"))[input.profile];
@@ -143,8 +134,6 @@ export function resolveTarget(input: CredentialInput, deps: Deps = defaultDeps):
     tlsCa = sec.ca;
   } else if (input.urlFile) {
     fromUrl(readSecretFile(input.urlFile, "url file"), "url-file");
-  } else if (input.urlStdin) {
-    fromUrl(deps.readStdin().trim(), "url-stdin");
   } else if (input.envFile) {
     fromUrl(fromEnvFile(input.envFile, input.envKey ?? "REDIS_URL"), "env-file");
   }
@@ -161,21 +150,20 @@ export function resolveTarget(input: CredentialInput, deps: Deps = defaultDeps):
       ]);
     }
     source ||= "password-command";
-  } else if (input.passwordStdin) {
-    password = deps.readStdin().trim();
-    source ||= "password-stdin";
   }
 
   if (!base) {
     const envUrl = deps.env.DFLY_REDIS_URL ?? deps.env.REDIS_URL;
     if (input.url) {
-      fromUrl(input.url, "argv");
-      warnings.push("credential_in_argv");
+      fromUrl(input.url, "url");
+      if (base!.password) {
+        throw new CredentialError("a password was passed on the command line", "SECRET_IN_ARGV", [
+          "save it once in your own terminal with `dfly login <name>`, then use --profile <name>",
+          "or pass the URL without the password plus --password-file <path> or --password-command <cmd>, or export REDIS_URL",
+        ]);
+      }
     } else if (envUrl) {
       fromUrl(envUrl, deps.env.DFLY_REDIS_URL ? "env:DFLY_REDIS_URL" : "env:REDIS_URL");
-    } else if (input.host) {
-      base = { host: input.host, port: input.port ?? 6379, tls: input.tls ?? false };
-      source ||= "flags";
     } else {
       throw new CredentialError("no Redis target given", "NO_TARGET", [
         "REDIS_URL=rediss://host:6379 dfly doctor",
@@ -185,34 +173,16 @@ export function resolveTarget(input: CredentialInput, deps: Deps = defaultDeps):
   }
 
   const t = base as Target;
-  if (input.password) {
-    password = input.password;
-    warnings.push("credential_in_argv");
-  }
   password ??= t.password ?? deps.env.DFLY_REDIS_PASSWORD ?? deps.env.REDISCLI_AUTH ?? deps.env.VALKEYCLI_AUTH;
   username ??= t.username;
 
-  if (warnings.includes("credential_in_argv")) {
-    if (input.strictSecrets || deps.env.DFLY_STRICT_SECRETS === "1") {
-      throw new CredentialError("a secret was passed on the command line", "SECRET_IN_ARGV", [
-        "use --profile <name>, --password-file <path> or --password-command <cmd> instead",
-      ]);
-    }
-    try {
-      process.title = "dfly";
-    } catch {
-      /* best effort; ps may already have captured it */
-    }
-  }
-
   return {
-    host: input.host ?? t.host,
-    port: input.port ?? t.port,
+    host: t.host,
+    port: t.port,
     username,
     password,
-    tls: input.tls ?? t.tls,
+    tls: t.tls,
     source,
-    warnings,
     tlsCa,
   };
 }

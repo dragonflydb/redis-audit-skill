@@ -4,10 +4,9 @@ import { getJson, HttpError } from "./http.js";
 import { CollectError } from "./live.js";
 import { azureToken, defaultTokenDeps, type TokenDeps } from "./tokens.js";
 
-export interface AzureOptions {
+interface AzureOptions {
   /** full ARM resource id: /subscriptions/{id}/resourceGroups/{rg}/providers/Microsoft.Cache/{redis|redisEnterprise}/{name} */
   resourceId: string;
-  apiVersion?: string;
   days: number;
   deps?: TokenDeps;
   log?: (l: string) => void;
@@ -28,7 +27,7 @@ export function azureSkus(): Record<string, Sku> {
 }
 
 const GIB = 1024 ** 3;
-// ARM api-versions: Azure Cache for Redis 2024-11-01 (REST reference); Azure Managed Redis 2026-09-01 (REST reference default). Override with --azure-api-version.
+// ARM api-versions: Azure Cache for Redis 2024-11-01 (REST reference); Azure Managed Redis 2026-09-01 (REST reference default).
 const DEFAULT_API = { redis: "2024-11-01", redisenterprise: "2026-09-01" };
 const METRICS_API = "2023-10-01";
 
@@ -116,7 +115,7 @@ export async function collectAzure(opts: AzureOptions): Promise<{ data: CloudDat
   const arm = deps.env.DFLY_AZURE_ARM_URL ?? "https://management.azure.com";
   const rid = parseResourceId(opts.resourceId);
   const id = `/subscriptions/${rid.subscription}/resourceGroups/${rid.resourceGroup}/providers/Microsoft.Cache/${rid.kind === "redis" ? "redis" : "redisEnterprise"}/${rid.name}`;
-  const api = opts.apiVersion ?? DEFAULT_API[rid.kind];
+  const api = DEFAULT_API[rid.kind];
   const tok = await azureToken(deps);
   log(`azure credentials: ${tok.source}`);
   const notes: string[] = [];

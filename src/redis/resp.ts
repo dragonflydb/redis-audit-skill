@@ -11,7 +11,7 @@ export class RedisError extends Error {
 
 export type Reply = string | number | null | RedisError | Reply[];
 
-export type ReplyClass =
+type ReplyClass =
   | "auth_required"
   | "auth_failed"
   | "denied"
@@ -88,7 +88,7 @@ function encode(args: readonly string[]): Buffer {
   return Buffer.concat(parts);
 }
 
-export interface ConnectOptions {
+interface ConnectOptions {
   host: string;
   port: number;
   tls?: boolean;
@@ -206,10 +206,14 @@ export class RespClient {
   private write(args: readonly string[]): Promise<Reply> {
     if (this.closed) return Promise.reject(new Error("connection closed"));
     return new Promise<Reply>((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(Object.assign(new Error("timeout"), { code: "TIMEOUT" })),
-        this.timeoutMs,
-      );
+      // A timed-out command's reply can still arrive later and would be read as the NEXT command's reply, so a
+      // timeout ends the connection. Callers that want to carry on open a new one.
+      const timer = setTimeout(() => {
+        this.waiter = null;
+        this.closed = true;
+        this.socket.destroy();
+        reject(Object.assign(new Error("timeout"), { code: "TIMEOUT" }));
+      }, this.timeoutMs);
       this.waiter = {
         resolve: (r) => {
           clearTimeout(timer);

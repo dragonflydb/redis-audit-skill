@@ -1,10 +1,9 @@
 import { readFileSync } from "node:fs";
 import { CollectError } from "./live.js";
 
-import { aggregate, type CloudData, type CloudNode, type CloudNodeMetrics } from "./cloud-types.js";
-export { aggregate, type CloudData, type CloudNode, type CloudNodeMetrics };
+import { aggregate, type CloudData, type CloudNode } from "./cloud-types.js";
 
-export interface NodeTypeInfo {
+interface NodeTypeInfo {
   maxmemory: number;
   memory_gib?: number;
   network_baseline_gbps?: number;
@@ -21,7 +20,7 @@ export function nodeTypeTable(): Record<string, NodeTypeInfo> {
 }
 
 /** Metrics and the statistics that matter for each. Names and units from the ElastiCache CloudWatch docs. */
-export const METRICS: { name: string; stats: ("Maximum" | "Average" | "Sum" | "Minimum")[] }[] = [
+const METRICS: { name: string; stats: ("Maximum" | "Average" | "Sum" | "Minimum")[] }[] = [
   { name: "EngineCPUUtilization", stats: ["Maximum", "Average"] },
   { name: "CPUUtilization", stats: ["Maximum", "Average"] },
   { name: "DatabaseMemoryUsagePercentage", stats: ["Maximum", "Average"] },
@@ -44,9 +43,9 @@ export const METRICS: { name: string; stats: ("Maximum" | "Average" | "Sum" | "M
   { name: "CPUCreditBalance", stats: ["Minimum", "Maximum"] },
 ];
 
-export const SDK_PACKAGES = ["@aws-sdk/client-elasticache", "@aws-sdk/client-cloudwatch", "@aws-sdk/credential-providers"];
+const SDK_PACKAGES = ["@aws-sdk/client-elasticache", "@aws-sdk/client-cloudwatch", "@aws-sdk/credential-providers"];
 
-export interface AwsOptions {
+interface AwsOptions {
   replicationGroup?: string;
   cacheCluster?: string;
   region?: string;
@@ -58,7 +57,7 @@ export interface AwsOptions {
 }
 
 /** The AWS SDK is large, so it is loaded only when --cloud aws is used. */
-export async function loadSdk() {
+async function loadSdk() {
   try {
     const [ec, cw, cp] = await Promise.all([
       import("@aws-sdk/client-elasticache"),
@@ -93,8 +92,6 @@ function awsError(e: unknown): CollectError {
   }
   return new CollectError("the AWS request failed", "AWS_ERROR");
 }
-
-const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
 export async function collectAws(opts: AwsOptions): Promise<{ data: CloudData; identifiers: string[] }> {
   const log = opts.log ?? (() => undefined);

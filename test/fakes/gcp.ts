@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
  * rule (single metric type per filter, alignmentPeriod >= 60s, pageSize <= 100000, view required, bearer token required), so tests
  * check the requests dfly builds. It cannot prove the real service behaves identically.
  */
-export type Profile = "oversized" | "pressured";
+type Profile = "oversized" | "pressured";
 export interface GcpFakeOptions {
   profile: Profile;
   /** Valkey eviction metric rejects ALIGN_SUM (as a CUMULATIVE metric would) */

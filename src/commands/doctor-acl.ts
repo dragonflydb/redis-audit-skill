@@ -1,6 +1,6 @@
-export type AclProvider = "self" | "elasticache" | "elasticache-serverless" | "redis-cloud";
+export type AclProvider = "self" | "dragonfly" | "elasticache" | "elasticache-serverless" | "redis-cloud";
 
-export interface AclResult {
+interface AclResult {
   provider: AclProvider;
   engine: string;
   version?: string;
@@ -28,7 +28,6 @@ export function aclFor(provider: AclProvider, engine: string, version?: string):
     "+slowlog|len",
     "+latency|latest",
     ...(v7 ? ["+latency|histogram"] : []),
-    "+memory|stats",
     "+cluster|info",
     ...(v7 ? ["+cluster|shards"] : []),
   ];
@@ -40,12 +39,26 @@ export function aclFor(provider: AclProvider, engine: string, version?: string):
         engine,
         version,
         applies_with: "redis-cli / valkey-cli as an admin user",
-        access_string: `ACL SETUSER dfly-audit on >REPLACE_WITH_ACL_GENPASS_OUTPUT resetkeys resetchannels -@all +config|get ${subs.join(" ")}`,
+        access_string: `ACL SETUSER dfly-audit on >REPLACE_WITH_ACL_GENPASS_OUTPUT resetkeys resetchannels -@all ${subs.join(" ")}`,
         notes: [
           "generate the password with ACL GENPASS and keep it out of the chat; give dfly a --profile or --password-file instead",
           "the user has no key access: -@all with resetkeys means it can run INFO-style commands but never read a key",
           "SLOWLOG GET and CLIENT LIST are intentionally not granted (they reveal keys and client addresses)",
+          "CONFIG GET is intentionally not granted: an ACL cannot limit it to some parameters, so it would let this user read requirepass and masterauth. dfly reads what it needs from INFO and assumes documented defaults for the slow-log settings",
           ...(v7 ? [] : ["Redis below 7.0 has no LATENCY HISTOGRAM or CLUSTER SHARDS; they are omitted"]),
+        ],
+      };
+    case "dragonfly":
+      return {
+        provider,
+        engine: "dragonfly",
+        version,
+        applies_with: "redis-cli against Dragonfly as an admin user",
+        access_string: "ACL SETUSER dfly-audit on >REPLACE_WITH_A_LONG_RANDOM_PASSWORD resetkeys resetchannels -@all +ping +info +dbsize +role",
+        notes: [
+          "Dragonfly's ACL does not accept command|subcommand rules (tested on df-v2.1), so SLOWLOG, LATENCY and CLUSTER are left out: granting them whole would allow SLOWLOG GET, which returns key names and values",
+          "without SLOWLOG LEN the slow-log check reports that it could not run; Dragonfly has no LATENCY HISTOGRAM anyway, so mean time per command comes from INFO",
+          "generate the password yourself (for example openssl rand -base64 24) and keep it out of the chat; give dfly a --profile or --password-file",
         ],
       };
     case "elasticache":
@@ -70,7 +83,7 @@ export function aclFor(provider: AclProvider, engine: string, version?: string):
         access_string: "on -@all +ping +info +dbsize +cluster|info",
         notes: [
           "ElastiCache Serverless does not support LATENCY, MEMORY or SLOWLOG, so they are not requested",
-          "capacity is auto-scaled: use --cloud aws for ECPU, throttling and storage history",
+          "--cloud aws does not support Serverless yet, so there is no ECPU or throttling history; connect with --aws-iam --serverless from inside the VPC",
         ],
       };
     case "redis-cloud":
@@ -81,7 +94,7 @@ export function aclFor(provider: AclProvider, engine: string, version?: string):
         applies_with: "Redis Cloud console (Data Access Control)",
         notes: [
           "ACL SETUSER is not supported on Redis Cloud; create a read-only role and user in the console",
-          "MEMORY STATS, LATENCY LATEST and ROLE are not supported there; dfly records them as unsupported",
+          "LATENCY LATEST and ROLE are not supported there; dfly records them as unsupported",
         ],
       };
   }

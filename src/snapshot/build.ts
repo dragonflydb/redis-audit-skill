@@ -42,7 +42,7 @@ export interface Snapshot {
 }
 
 /** Provider is inferred from the host name pattern; only the hint survives, never the host. */
-export function providerHint(host: string): string {
+function providerHint(host: string): string {
   const h = host.toLowerCase();
   if (h.endsWith(".cache.amazonaws.com") || h.endsWith(".amazonaws.com")) return "aws-elasticache";
   if (h.endsWith(".redis.cache.windows.net") || h.endsWith(".redis.azure.net") || h.endsWith(".redisenterprise.cache.azure.net")) return "azure-cache";

@@ -10,7 +10,7 @@
  *  - DEBUG, FLUSH*, CONFIG SET and every write
  */
 
-export const INFO_SECTIONS: ReadonlySet<string> = new Set([
+const INFO_SECTIONS: ReadonlySet<string> = new Set([
   "server",
   "clients",
   "memory",
@@ -29,7 +29,7 @@ export const INFO_SECTIONS: ReadonlySet<string> = new Set([
   "everything",
 ]);
 
-export const CONFIG_GET_PARAMS: ReadonlySet<string> = new Set([
+const CONFIG_GET_PARAMS: ReadonlySet<string> = new Set([
   "maxmemory",
   "maxmemory-policy",
   "maxclients",
@@ -39,6 +39,7 @@ export const CONFIG_GET_PARAMS: ReadonlySet<string> = new Set([
   "latency-tracking",
   "latency-monitor-threshold",
   "slowlog-log-slower-than",
+  "slowlog-max-len",
   "repl-backlog-size",
   "io-threads",
   "reserved-memory-percent",
@@ -58,7 +59,7 @@ const BANNED_HINTS: Record<string, string> = {
   "memory usage": "MEMORY USAGE needs key names",
 };
 
-export interface Verdict {
+interface Verdict {
   ok: boolean;
   reason?: string;
 }
@@ -94,8 +95,6 @@ export function checkCommand(args: readonly string[]): Verdict {
       if (sub === "latest" && rest.length === 0) return ALLOW;
       if (sub === "histogram" && rest.every((c) => /^[a-z0-9_|-]+$/i.test(c))) return ALLOW;
       return deny("only LATENCY LATEST and LATENCY HISTOGRAM are allowed");
-    case "memory":
-      return sub === "stats" && rest.length === 0 ? ALLOW : deny("only MEMORY STATS is allowed");
     case "slowlog":
       return sub === "len" && rest.length === 0 ? ALLOW : deny("only SLOWLOG LEN is allowed");
     case "cluster":
@@ -125,8 +124,9 @@ export const COMMAND_PLAN: readonly { command: string; purpose: string }[] = [
   { command: "DBSIZE", purpose: "total key count (a number, no names)" },
   { command: "LATENCY LATEST", purpose: "latency events, if the monitor is on" },
   { command: "LATENCY HISTOGRAM", purpose: "server-side latency distribution per command" },
-  { command: "MEMORY STATS", purpose: "availability probe (memory fields are read from INFO)" },
   { command: "SLOWLOG LEN", purpose: "number of slow commands (not their contents)" },
+  { command: "CONFIG GET slowlog-log-slower-than, slowlog-max-len", purpose: "the slow-log threshold and ring size, so new entries are counted correctly (not granted to the minimal ACL user and refused on ElastiCache: documented defaults are assumed then)" },
+  { command: "CONFIG GET maxclients", purpose: "only when INFO does not report maxclients (older Redis, Dragonfly); the connection-limit check says so if it is refused" },
   { command: "CLUSTER INFO", purpose: "cluster state, if cluster mode is on" },
   { command: "CLUSTER SHARDS", purpose: "--all-nodes only: finds the primaries; their addresses are used to connect and never saved" },
   { command: "SENTINEL GET-MASTER-ADDR-BY-NAME <name>", purpose: "--sentinel only: finds the current master" },

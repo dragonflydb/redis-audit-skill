@@ -2,7 +2,7 @@ import { RedisError } from "../redis/resp.js";
 import type { Resolved } from "../redis/credentials.js";
 import { CollectError, openClient, type LiveOptions } from "./live.js";
 
-export interface SentinelAddr {
+interface SentinelAddr {
   host: string;
   port: number;
 }
@@ -44,7 +44,6 @@ export async function discoverMaster(
         username: undefined,
         password: sentinelPassword,
         source: "sentinel",
-        warnings: [],
       };
       let opened;
       try {

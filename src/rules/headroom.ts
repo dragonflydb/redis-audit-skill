@@ -1,5 +1,6 @@
+import { cpuLimitPct } from "../snapshot/derive.js";
 import { SRC } from "./sources.js";
-import { cpuPeak, hasHistory, loadNodes, peak, total } from "./cloud.js";
+import { cpuPeak, hasHistory, peak, total } from "./cloud.js";
 import type { Outcome, Rule, RuleContext } from "./types.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -14,22 +15,27 @@ interface Margin {
 function loadPlan(c: RuleContext, first: Margin, hasNode: boolean): string[] {
   const n = c.node;
   const cw = hasNode ? n.derived.command_window : {};
-  const readCmds = ["get", "mget", "hget", "hgetall", "lrange", "smembers", "zrange", "exists", "ttl"];
-  const writeCmds = ["set", "setex", "mset", "hset", "lpush", "rpush", "sadd", "zadd", "incr", "expire", "del"];
+  const readCmds = ["get", "mget", "getex", "strlen", "hget", "hmget", "hgetall", "hexists", "hlen", "lrange", "lindex", "llen", "smembers", "sismember", "scard",
+    "zrange", "zrevrange", "zrangebyscore", "zrevrangebyscore", "zscore", "zrank", "zcard", "exists", "ttl", "pttl", "type", "xrange", "xrevrange", "xread", "xreadgroup", "xlen"];
+  const writeCmds = ["set", "setex", "psetex", "setnx", "mset", "append", "getset", "getdel", "incr", "incrby", "incrbyfloat", "decr", "decrby", "hset", "hmset", "hsetnx",
+    "hincrby", "hdel", "lpush", "rpush", "lpop", "rpop", "lrem", "ltrim", "sadd", "srem", "spop", "zadd", "zincrby", "zrem", "xadd", "xack", "xtrim", "expire", "pexpire", "del", "unlink"];
   const sum = (names: string[]) => names.reduce((s, k) => s + (cw[k]?.calls ?? 0), 0);
   const reads = sum(readCmds);
   const writes = sum(writeCmds);
-  const readsPerWrite = writes > 0 ? Math.max(1, Math.round(reads / writes)) : 10;
-  const ratio = `1:${readsPerWrite}`;
+  const readsPerWrite = writes > 0 ? Math.max(1, Math.round(reads / writes)) : undefined;
+  // memtier --ratio is SET:GET. No writes in the window means read-only traffic, not "1 write per 10 reads".
+  const ratio = writes > 0 ? `1:${readsPerWrite}` : reads > 0 ? "0:1" : "1:10";
   const keys = hasNode ? (n.derived.keys_total ?? 0) : 0;
   const dataset = hasNode ? n.t1.memory.used_memory_dataset : undefined;
   const size = keys > 0 && dataset ? Math.min(1_000_000, Math.max(16, Math.round(dataset / keys))) : 256;
-  const ops = hasNode ? Math.round(n.derived.ops_per_sec ?? 0) : 0;
+  // Calls the server refused (OOM under noeviction, for example) are not in total_commands_processed, but they are offered load.
+  const refused = hasNode ? Math.round(n.derived.rejected_per_sec ?? 0) : 0;
+  const ops = hasNode ? Math.round(n.derived.ops_per_sec ?? 0) + refused : 0;
 
   return [
     "Run this in a TEST environment sized like production and loaded with synthetic or anonymised data. Do not point it at production.",
     ops > 0
-      ? `Baseline: today's load is about ${ops} ops/s with a mix of about 1 write per ${readsPerWrite} reads and ~${size} bytes per value.`
+      ? `Baseline: today's load is about ${ops} ops/s${refused ? ` (${refused}/s of it refused by the server)` : ""} with ${writes > 0 ? `a mix of about 1 write per ${readsPerWrite} reads` : reads > 0 ? "read-only traffic (no writes in the window)" : "no read/write commands dfly recognises (replace the ratio below with your own)"} and ~${size} bytes per value.`
       : "Baseline: dfly has no command mix for this instance (no rates were available: cloud-only data, a single read, or counters reset during the sample), so replace the ratio and value size below with your own. Run `dfly doctor --url ...` or `--from-file` to get them.",
     `Generate load with memtier_benchmark, for example: memtier_benchmark -s <test-host> -p <port> --ratio=${ratio} --data-size=${size} --key-pattern=G:G --key-maximum=${Math.max(keys, 1000)} -c 25 -t 4 --test-time=300`,
     `Step the offered load through 1x, 1.5x, 2x and 3x of ${ops > 0 ? `${ops} ops/s` : "your observed peak"} (raise -c or -t, or use --rate-limiting) and run \`dfly doctor --sample 60\` against the test instance at each step.`,
@@ -37,8 +43,8 @@ function loadPlan(c: RuleContext, first: Margin, hasNode: boolean): string[] {
       ? "Also grow the dataset toward 1.5x and 2x of the current key count: memory is expected to break first, so watch evictions_per_sec, hit_rate_window and any OOM errors."
       : first.resource === "network"
         ? "Network is expected to break first: watch the provider's bandwidth metrics (or your load generator's throughput) against the documented limit for the node or SKU, and stop at the first step where usage passes 65%."
-        : `${first.resource} is expected to break first: watch ${first.resource === "cpu" ? "cpu_main_pct" : "connected_clients against maxclients"} and stop at the first step where it passes 65%.`,
-    "Pass criteria: evictions stay at 0 (or hit rate stays above your target), main-thread CPU stays under 65%, p99 latency stays within your objective (re-run with --slo-ms), and no rejected connections.",
+        : `${first.resource} is expected to break first: watch ${first.resource === "cpu" ? (c.node.t1.engine === "dragonfly" ? "cpu_all_threads_pct" : "cpu_main_pct") : "connected_clients against maxclients"} and stop at the first step where it passes 65%.`,
+    `Pass criteria: evictions stay at 0 (or hit rate stays above your target), ${c.node.t1.engine === "dragonfly" ? "average CPU across all threads" : "main-thread CPU"} stays under 65%, p99 latency stays within your objective (re-run with --slo-ms), and no rejected connections.`,
   ];
 }
 
@@ -53,25 +59,28 @@ export const headroomRule: Rule = {
     const hasNode = c.snapshot.nodes.length > 0;
     const d = c.node.derived;
     const margins: Margin[] = [];
+    let hostCpuOnly = false;
 
     const memUsed = Math.max(d.used_pct_of_max ?? 0, d.evictable_pct_of_max ?? 0);
     const evicting = (d.evictions_per_sec ?? 0) > 0 || (c.node.t1.stats.current_eviction_exceeded_time ?? 0) > 0;
     if (useCloud) {
       // Peaks over the provider's history, taken from the hottest primary.
       const mem = peak(cloud!, "DatabaseMemoryUsageCountedForEvictPercentage") ?? peak(cloud!, "DatabaseMemoryUsagePercentage");
-      const cpu = cpuPeak(cloud!)?.value;
+      const cpuInfo = cpuPeak(cloud!);
+      const cpu = cpuInfo?.value;
+      hostCpuOnly = cpuInfo?.kind === "host";
       const net = Math.max(peak(cloud!, "NetworkBaselineUsageInPercentage") ?? 0, peak(cloud!, "NetworkBaselineUsageOutPercentage") ?? 0);
       const ev = (total(cloud!, "Evictions") ?? 0) > 0;
       if (mem !== undefined) margins.push({ resource: "memory", used_pct: ev ? 100 : mem, fits_x: ev ? 1 : 100 / Math.max(mem, 0.1) });
       if (cpu !== undefined) margins.push({ resource: "cpu", used_pct: cpu, fits_x: 100 / Math.max(cpu, 0.1) });
       if (net > 0) margins.push({ resource: "network", used_pct: net, fits_x: 100 / Math.max(net, 0.1) });
-      void loadNodes;
     } else {
       if (d.used_pct_of_max !== undefined) {
         margins.push({ resource: "memory", used_pct: evicting ? 100 : memUsed, fits_x: evicting ? 1 : 100 / Math.max(memUsed, 0.1) });
       }
-      if (d.cpu_main_pct !== undefined) {
-        margins.push({ resource: "cpu", used_pct: d.cpu_main_pct, fits_x: 100 / Math.max(d.cpu_main_pct, 0.1) });
+      const cpuPct = cpuLimitPct(d);
+      if (cpuPct !== undefined) {
+        margins.push({ resource: "cpu", used_pct: cpuPct, fits_x: 100 / Math.max(cpuPct, 0.1) });
       }
     }
     const cl = c.node.t1.clients;
@@ -99,7 +108,9 @@ export const headroomRule: Rule = {
     const memNote =
       first.resource === "memory"
         ? evicting
-          ? "memory is already at its limit and evicting"
+          ? (c.node.t1.memory.maxmemory_policy ?? "").toLowerCase() === "noeviction"
+            ? "memory is at its limit and, under noeviction, writes are being refused"
+            : "memory is already at its limit and evicting"
           : `memory grows with data, not traffic; at ${r1(first.used_pct)}% used it fits ${r1(first.fits_x)}x today's data`
         : `${first.resource} fits about ${first.fits_x > 50 ? "50+" : r1(first.fits_x)}x today's load`;
 
@@ -111,7 +122,9 @@ export const headroomRule: Rule = {
       summary: `${first.resource} breaks first: ${memNote}`,
       evidence,
       caveat:
-        useCloud
+        first.resource === "cpu" && hostCpuOnly
+          ? "the provider reports CPU across all vCPUs, not the single Redis command thread, so the real margin is smaller than this when one thread is saturated (a 4 vCPU node with a pegged thread shows about 25%). Treat the multiple as an upper bound"
+          : useCloud
           ? "peaks are hourly maxima of the provider's per-minute metrics, so sub-minute bursts are not visible. Treat the multiples as estimates, not guarantees"
           : "based on one sample window; network bandwidth, packet-rate limits and burst credits need provider metrics, and a quiet window understates peak load. Treat the multiples as estimates, not guarantees",
       plan: loadPlan(c, first, hasNode),

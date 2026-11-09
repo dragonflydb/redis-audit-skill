@@ -1,5 +1,6 @@
 import { azureSkus } from "../collect/cloud-azure.js";
-import { nodeTypeTable, type CloudData } from "../collect/cloud-aws.js";
+import { nodeTypeTable } from "../collect/cloud-aws.js";
+import type { CloudData } from "../collect/cloud-types.js";
 import { gcpNodeTypes } from "../collect/cloud-gcp.js";
 import { SRC } from "./sources.js";
 import type { Outcome, Rule, RuleContext } from "./types.js";
@@ -9,7 +10,7 @@ const idk = (summary: string, extra: Partial<Outcome> = {}): Outcome => ({ statu
 const okH = (summary: string, evidence?: Outcome["evidence"]): Outcome => ({ status: "ok", confidence: "history_window", summary, evidence });
 
 /** Primaries carry the load; replicas are standby. If roles are unknown every node counts. */
-export function loadNodes(cloud: CloudData) {
+function loadNodes(cloud: CloudData) {
   const prim = cloud.nodes.filter((n) => n.role === "primary");
   return prim.length ? prim : cloud.nodes;
 }
@@ -332,7 +333,7 @@ export const CLOUD_RULES: Rule[] = [
     const memSkew = !!mem && mem.mean >= 10 && mem.ratio > c.t.cluster_skew_ratio;
     if (cpuSkew || memSkew) {
       const what = cpuSkew && !memSkew ? "traffic is uneven while data is spread evenly: a hot key or hot slot" : memSkew && !cpuSkew ? "data is uneven while traffic is even: uneven slot assignment or very large keys" : "both traffic and data are uneven";
-      return { status: "firing", severity: "warn", confidence: "history_window", summary: `${cpuSkew ? cpu!.hottest : mem!.hottest} peaked at ${pct(cpuSkew ? cpu!.max : mem!.max, 0)}% against a mean of ${pct(cpuSkew ? cpu!.mean : mem!.mean, 0)}% across ${nodes.length} shards: ${what}`, evidence, caveat: "the hottest shard sets the cluster's headroom, not the average. Provider metrics cannot name a hot key: use cache-code-review to find candidates in the code" };
+      return { status: "firing", severity: "warn", confidence: "history_window", summary: `${cpuSkew ? cpu!.hottest : mem!.hottest} peaked at ${pct(cpuSkew ? cpu!.max : mem!.max, 0)}% against a mean of ${pct(cpuSkew ? cpu!.mean : mem!.mean, 0)}% across ${nodes.length} shards: ${what}`, evidence, caveat: "the hottest shard sets the cluster's headroom, not the average. Provider metrics cannot name a hot key: review the code for candidates" };
     }
     return okH("peak load is spread evenly across shards", evidence);
   }),

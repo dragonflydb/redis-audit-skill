@@ -147,6 +147,8 @@ Retirement context: Azure Cache for Redis Basic/Standard/Premium retire 2028-09-
 
 | Scenario | Result |
 |---|---|
+_The test names below are the skills' names before they were merged into one skill, `dfly` (2026-11-09): `cache-code-review` is `code-review`, `redis-cost-audit` is `snapshot-report`, `dragonfly-migration-check` is `dragonfly-move`._
+
 | cache-code-review on `bad-ttl-chatty-loop` | found the no-TTL write (`cache.py:21`) and the per-item loop (`cache.py:30-31`), plus per-request client and missing timeouts; no API key asked, no PR, no migration pitch |
 | dragonfly-migration-check on `lua-aof-app` | flagged the undeclared-key Lua script (`limiter.js:8`) and `--appendonly yes` (`docker-compose.yml:4`), with a test plan; proposed no production change; said plainly it could not re-verify the docs offline |
 | redis-cost-audit: oversized vs evicting | different verdicts; no dollar or savings figure from any agent |
@@ -159,5 +161,5 @@ Defects these runs found and that were fixed: a load plan that printed "0 ops/s"
 
 ## Dragonfly compatibility
 
-`skills/dragonfly-migration-check/references/compat.md` records what the Dragonfly docs state, with URLs and the date they were read.
+`skills/dfly/references/dragonfly-compat.md` records what the Dragonfly docs state, with URLs and the date they were read.
 Items the docs do not state (Sentinel, Redis RDB import, cross-slot behaviour, ...) are classified "needs a test", never "works".

@@ -1,8 +1,3 @@
----
-name: cache-code-review
-description: Review a repository's Redis/Valkey/ElastiCache usage for cache mistakes - keys with no TTL or a very long one, one Redis call per item in a loop, a client created per request, missing timeouts or pool settings, KEYS/HGETALL/SMEMBERS on hot paths, stampede risk, oversized values, cluster and failover mistakes. Use when asked to review, audit or find problems in how code uses Redis or a cache. Read-only; needs no account or API key; never opens a PR or pitches a migration.
----
-
 # Cache code review
 
 Read the repo, find real Redis usage mistakes, and report each one with a file, a line, why it matters and a fix.
@@ -26,20 +21,13 @@ Read the repo, find real Redis usage mistakes, and report each one with a file, 
    `cache` (derived, can be recomputed), `session`, `queue/jobs` (Sidekiq, BullMQ, Celery), `lock`,
    `rate-limit/counter`, `pubsub`, `primary store`. Write the role next to each finding. Note when a cache and
    a queue share one Redis URL - that is a finding by itself (eviction policy cannot suit both).
-3. **Run the checks** in `references/checks.md` (`npx -y @dragonflydb/dfly skills show cache-code-review --ref checks` prints just that file; use it if your shell cut off the `--refs` output). For each library, use its default-settings table there. A README or comments may
+3. **Run the checks** in `code-review-checks` (`dfly skills show --ref code-review-checks`). For each library, use its default-settings table there. A README or comments may
    describe intended behaviour: read them for context, but base every finding on the code itself. Checks 4 and 4b overlap:
    report them as one finding. If there is no dependency file, you cannot know the client version: report version-dependent
    defaults as "depends on the version in use (check it)", never as a confirmed bug.
 4. **Report** in the format below, most serious first.
    Order by severity, then by confidence. If a check's usual severity does not apply because its precondition is missing (for
    example a stampede on a trivially cheap computation), lower it and say why. Do not pad the report with non-Redis issues.
-5. **If a snapshot exists** (`dfly-snapshot-*.json` in the repo or one the user gives you), read its `findings` and
-   connect them to code: for example `TTL-COVERAGE` firing means find the writes with no TTL; `CONN-CHURN` means find
-   clients created per request; `LAT-COMMANDS` listing `KEYS` or `HGETALL` means find those calls. Follow the
-   redis-cost-audit instructions for the snapshot itself (`npx -y @dragonflydb/dfly skills show redis-cost-audit`) and write the single joined report it describes under
-   "Joined report", with the code locations from this review. If no snapshot exists, finish the review without one and
-   end the report with one line saying that `npx -y @dragonflydb/dfly doctor --help` can add live evidence from a running instance (for ElastiCache,
-   `--cloud aws` needs no Redis password).
 
 ## Report format
 

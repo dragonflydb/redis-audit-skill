@@ -2,7 +2,7 @@ import { RedisError, type Reply } from "../redis/resp.js";
 import type { Resolved } from "../redis/credentials.js";
 import { CollectError, collectLive, openClient, type LiveOptions, type NodeCollection } from "./live.js";
 
-export interface ClusterNode {
+interface ClusterNode {
   role: string;
   host: string;
   port: number;
@@ -50,7 +50,7 @@ export function parseShards(reply: Reply, seed: Pick<Resolved, "host" | "tls">):
   return out;
 }
 
-export async function discoverCluster(opts: LiveOptions): Promise<ClusterNode[]> {
+async function discoverCluster(opts: LiveOptions): Promise<ClusterNode[]> {
   const { client } = await openClient(opts);
   try {
     const r = await client.send(["CLUSTER", "SHARDS"]);
@@ -90,7 +90,7 @@ export async function collectCluster(opts: LiveOptions): Promise<ClusterCollecti
     }),
   );
   if (results.every((r) => !r.collection)) {
-    throw new CollectError("none of the cluster's primaries could be read", results[0].error?.code ?? "UNREACHABLE", [
+    throw new CollectError("none of the cluster's primaries could be read", results[0]?.error?.code ?? "NOT_CLUSTER", [
       "the addresses the cluster announces may not be reachable from here (private IPs); run dfly inside that network",
     ]);
   }

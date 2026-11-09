@@ -1,33 +1,67 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // Agent Skills spec: https://agentskills.io/specification
 const root = new URL("../skills/", import.meta.url).pathname;
-const dirs = readdirSync(root).filter((n) => statSync(join(root, n)).isDirectory());
+const skill = join(root, "dfly");
+const refs = readdirSync(join(skill, "references"));
+const read = (...p: string[]) => readFileSync(join(skill, ...p), "utf8");
 
-describe("bundled skills follow the Agent Skills spec", () => {
-  it("has the four expected skills", () => {
-    expect(dirs.sort()).toEqual(["cache-code-review", "dfly", "dragonfly-migration-check", "redis-cost-audit"]);
+describe("the dfly skill follows the Agent Skills spec", () => {
+  it("is the only skill, so an agent can never pick the wrong entry point", () => {
+    expect(readdirSync(root)).toEqual(["dfly"]);
   });
-  for (const d of dirs) {
-    const text = readFileSync(join(root, d, "SKILL.md"), "utf8");
+
+  it("has valid frontmatter: name matches the folder, a trigger-shaped description, and a short body", () => {
+    const text = read("SKILL.md");
     const fm = /^---\nname: (.+)\ndescription: (.+)\n---\n/.exec(text);
-    it(`${d}: frontmatter, name, description, size`, () => {
-      expect(fm, "frontmatter").not.toBeNull();
-      const [, name, desc] = fm!;
-      expect(name).toBe(d); // must match the parent directory
-      expect(name.length).toBeLessThanOrEqual(64);
-      expect(name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/); // no leading/trailing hyphen, no --
-      expect(desc.length).toBeGreaterThan(0);
-      expect(desc.length).toBeLessThanOrEqual(1024);
-      expect(text.split("\n").length).toBeLessThan(500);
-    });
-  }
-  it("no skill asks for credentials or tells the agent to connect to Redis", () => {
-    for (const d of dirs) {
-      const t = readFileSync(join(root, d, "SKILL.md"), "utf8");
-      expect(t, d).not.toMatch(/(?<!not )(?<!never )\bask (the user )?for (a |their |the )?(redis )?(url or )?(password|api key)/i);
+    expect(fm).not.toBeNull();
+    const [, name, desc] = fm!;
+    expect(name).toBe("dfly");
+    expect(desc.length).toBeLessThanOrEqual(1024);
+    expect(desc).toMatch(/^Read-only .*Use when/);
+    for (const word of ["Redis", "Valkey", "Dragonfly", "ElastiCache", "Memorystore", "Azure"]) expect(desc).toContain(word);
+    expect(text.split("\n").length).toBeLessThan(500);
+  });
+
+  it("every reference the instructions load exists, and every reference is used", () => {
+    const text = read("SKILL.md");
+    const named = new Set([...text.matchAll(/[Ll]oad `([a-z-]+)`(?:\s+and\s+`([a-z-]+)`)?/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean));
+    for (const n of named) expect(existsSync(join(skill, "references", `${n}.md`)), n).toBe(true);
+    for (const f of refs) expect(named.has(f.replace(/\.md$/, "")), f).toBe(true);
+  });
+
+  it("references have no frontmatter: only SKILL.md is discoverable", () => {
+    for (const f of refs) expect(read("references", f).startsWith("---"), f).toBe(false);
+  });
+
+  it("never points at a skill or reference name that no longer exists", () => {
+    const all = [read("SKILL.md"), ...refs.map((f) => read("references", f))].join("\n");
+    expect(all).not.toMatch(/cache-code-review|redis-cost-audit|dragonfly-migration-check|dfly-audit|--ref (checks|compat)\b/);
+  });
+
+  it("never tells the agent to ask for a password, key or token", () => {
+    const all = [read("SKILL.md"), ...refs.map((f) => read("references", f))].join("\n");
+    expect(all).not.toMatch(/(?<!not )(?<!never )\bask (the user |them )?for (a |their |the )?(redis )?(url or )?(password|api key|token)/i);
+  });
+
+  it("reads the same in any agent: no harness is named outside the CLI reference", () => {
+    for (const f of ["SKILL.md", ...refs.filter((r) => r !== "cli.md").map((r) => join("references", r))]) {
+      expect(read(f), f).not.toMatch(/claude|cursor|codex|copilot|windsurf|gemini|anthropic/i);
     }
+  });
+});
+
+describe("Claude Code plugin marketplace", () => {
+  const repo = new URL("../", import.meta.url).pathname;
+  const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
+  const plugin = JSON.parse(readFileSync(join(repo, ".claude-plugin", "plugin.json"), "utf8"));
+  const market = JSON.parse(readFileSync(join(repo, ".claude-plugin", "marketplace.json"), "utf8"));
+  it("lists the dfly plugin from this repository, at the package version", () => {
+    expect(plugin.name).toBe("dfly");
+    expect(plugin.version).toBe(pkg.version);
+    expect(market.name).toBe("dragonflydb");
+    expect(market.plugins).toEqual([expect.objectContaining({ name: "dfly", source: "./" })]);
   });
 });

@@ -1,3 +1,4 @@
+import { cpuLimitPct, DFLY_OWN_COMMANDS } from "../snapshot/derive.js";
 import { cloudOversized } from "./cloud.js";
 import { windowP } from "./histogram.js";
 import { SRC } from "./sources.js";
@@ -128,18 +129,38 @@ export const RULES: Rule[] = [
     sources: [SRC.evictionDocs, SRC.infoDocs],
     evaluate(c) {
       const oom = c.node.derived.oom_errors_delta ?? 0;
+      // rejected_calls counts every refusal before execution: OOM, but also ACL NOPERM, wrong arity, READONLY on a replica...
+      // dfly's own introspection commands are excluded (an audit user is often not allowed CONFIG GET), and errorstats,
+      // which Redis 6.2+ and Valkey break down by error type, decides whether a rejection was about memory at all.
       let rejected = 0;
       for (const [cmd, s1] of Object.entries(c.node.t1.commandstats)) {
-        rejected += s1.rejected_calls - (c.node.t0.commandstats[cmd]?.rejected_calls ?? 0);
+        if (DFLY_OWN_COMMANDS.has(cmd.split("|")[0])) continue;
+        rejected += Math.max(0, s1.rejected_calls - (c.node.t0.commandstats[cmd]?.rejected_calls ?? 0));
       }
-      if (oom > 0 || rejected > 0) {
+      const otherErrors: string[] = [];
+      for (const [k, v] of Object.entries(c.node.t1.errorstats)) {
+        const dlt = v - (c.node.t0.errorstats[k] ?? 0);
+        if (k !== "OOM" && dlt > 0) otherErrors.push(`${k} ${dlt}`);
+      }
+      const classified = otherErrors.length > 0 || oom > 0;
+      const evidence = { oom_errors_delta: oom, rejected_calls_delta: rejected, other_errors: otherErrors.join(", ") || undefined, policy: lowerPolicy(c) };
+      if (oom > 0) {
+        return { status: "firing", severity: "high", confidence: "confirmed_now", summary: `${oom} writes refused with OOM during the sample (maxmemory reached under ${lowerPolicy(c) || "an unknown policy"})`, evidence };
+      }
+      const used = c.node.derived.used_pct_of_max ?? 0;
+      if (rejected > 0 && !classified && lowerPolicy(c) === "noeviction" && used >= c.t.mem_near_max_pct) {
+        // No error breakdown to go on, but the server is full and refuses calls under noeviction: the likely cause is memory.
         return {
           status: "firing",
           severity: "high",
           confidence: "confirmed_now",
-          summary: `${oom} OOM errors and ${rejected} rejected calls during the sample`,
-          evidence: { oom_errors_delta: oom, rejected_calls_delta: rejected, policy: lowerPolicy(c) },
+          summary: `${rejected} calls rejected while memory is at ${pct(used, 0)}% of maxmemory under noeviction`,
+          evidence,
+          caveat: "this server does not break errors down by type (no errorstats), so memory is inferred from noeviction plus a full instance",
         };
+      }
+      if (rejected > 0) {
+        return ok(`no OOM errors; ${rejected} application calls were rejected for other reasons${otherErrors.length ? ` (${otherErrors.join(", ")})` : ""}`, "confirmed_now", evidence);
       }
       return ok("no OOM errors or rejected calls during the sample", "confirmed_now");
     },
@@ -212,7 +233,7 @@ export const RULES: Rule[] = [
           summary: `${pct(100 - ttl, 0)}% of ${keys} keys have no TTL`,
           evidence,
           caveat:
-            "sessions, locks, rate limits and queues are often meant to persist; confirm against the code (cache-code-review) before acting",
+            "sessions, locks, rate limits and queues are often meant to persist; confirm against the code before acting",
         };
       }
       return ok(`${pct(ttl, 0)}% of keys have a TTL`, "snapshot_only", evidence);
@@ -225,7 +246,9 @@ export const RULES: Rule[] = [
     sources: [SRC.memoryDoctor, SRC.infoDocs, SRC.datadog],
     evaluate(c) {
       const m = c.node.t1.memory;
-      if ((m.used_memory ?? 0) < 5 * MB) return ok("less than 5 MB allocated; fragmentation is not meaningful", "snapshot_only");
+      // Below ~100 MB, client buffers and allocator overhead dominate RSS, so a high ratio is noise (seen at 2.5x on an empty
+      // instance holding 2,900 client connections).
+      if ((m.used_memory ?? 0) < 100 * MB) return ok("less than 100 MB allocated; fragmentation ratios are not meaningful at this size", "snapshot_only");
       const allocRatio = m.allocator_frag_ratio;
       const allocBytes = m.allocator_frag_bytes ?? 0;
       const ratio = m.mem_fragmentation_ratio;
@@ -237,7 +260,11 @@ export const RULES: Rule[] = [
       if ((ratio ?? 0) > c.t.frag_ratio && bytes > c.t.frag_min_bytes) {
         return { status: "firing", severity: "warn", confidence: "snapshot_only", summary: `RSS is ${ratio}x used memory (${pct(bytes / MB, 0)} MB extra)`, evidence };
       }
-      if (ratio === undefined && allocRatio === undefined) return idk("fragmentation fields not reported");
+      if (ratio === undefined && allocRatio === undefined) {
+        return c.node.t1.engine === "dragonfly"
+          ? idk("Dragonfly does not report Redis's fragmentation fields; compare used_memory_rss with used_memory instead")
+          : idk("fragmentation fields not reported");
+      }
       return ok("fragmentation is within normal range", "snapshot_only", evidence);
     },
   },
@@ -270,6 +297,7 @@ export const RULES: Rule[] = [
     basis: "sourced",
     sources: [SRC.adminDocs, SRC.awsMemory, SRC.latencyDocs],
     evaluate(c) {
+      if (c.node.t1.engine === "dragonfly") return ok("does not apply: Dragonfly snapshots without fork() or copy-on-write, so a save does not double memory", "snapshot_only");
       const m = c.node.t1.memory;
       const cow = c.node.t1.persistence.rdb_last_cow_size;
       const ram = m.total_system_memory;
@@ -293,18 +321,33 @@ export const RULES: Rule[] = [
   },
   {
     id: "CPU-MAIN",
-    title: "Main thread CPU",
+    title: "CPU saturation (the command thread; all threads on Dragonfly)",
     basis: "sourced",
     sources: [SRC.awsMonitor, SRC.awsBlogMonitoring, SRC.azureServerLoad],
     evaluate(c) {
-      const cpu = c.node.derived.cpu_main_pct;
+      const dd = c.node.derived;
+      if (c.node.t1.engine === "dragonfly") {
+        const all = dd.cpu_all_threads_pct;
+        if (all === undefined) return idk("Dragonfly did not report process CPU and thread_count, so CPU saturation cannot be computed");
+        const evidence = { cpu_all_threads_pct: pct(all), cores_busy: pct(dd.cpu_cores_used ?? 0, 2), threads: dd.cpu_threads, window_s: dd.window_s };
+        const caveat = `Dragonfly runs commands on all ${dd.cpu_threads} threads (shared-nothing), so there is no single-thread ceiling and capacity grows with cores. An average can hide one overloaded thread, which a very hot key causes. CPU used by a load generator on the same machine is not included`;
+        const summary = `all ${dd.cpu_threads} threads at ${pct(all, 0)}% on average (${pct(dd.cpu_cores_used ?? 0, 1)} of ${dd.cpu_threads} cores busy)`;
+        if (all >= c.t.cpu_high_pct) return { status: "firing", severity: "high", confidence: "confirmed_now", summary, evidence, caveat };
+        if (all >= c.t.cpu_warn_pct) return { status: "firing", severity: "warn", confidence: "confirmed_now", summary, evidence, caveat };
+        return ok(summary, "confirmed_now", evidence);
+      }
+      const cpu = dd.cpu_main_pct;
       if (cpu === undefined) return idk("CPU counters not reported");
       const src = c.node.derived.cpu_source;
       const evidence = { cpu_pct_of_one_core: pct(cpu), source: src, window_s: c.node.derived.window_s };
       const caveat =
         src === "process"
           ? "this build does not report main-thread CPU, so process CPU is used; I/O and background threads are included"
-          : "command execution is single-threaded, so one saturated core is the limit regardless of vCPU count";
+          : `command execution is single-threaded, so one saturated core is the limit regardless of vCPU count${
+              c.node.t1.io_threads_active === 1
+                ? ". I/O threads are active and already take socket reads and writes off this thread"
+                : ". I/O threads (`io-threads`, Redis 6+ and Valkey 8) can take socket reads and writes off this thread and raise the ceiling; command execution stays on one thread either way"
+            }`;
       if (cpu >= c.t.cpu_high_pct) return { status: "firing", severity: "high", confidence: "confirmed_now", summary: `main thread at ${pct(cpu, 0)}% of a core`, evidence, caveat };
       if (cpu >= c.t.cpu_warn_pct) return { status: "firing", severity: "warn", confidence: "confirmed_now", summary: `main thread at ${pct(cpu, 0)}% of a core`, evidence, caveat };
       return ok(`main thread at ${pct(cpu, 0)}% of a core`, "confirmed_now", evidence);
@@ -318,7 +361,14 @@ export const RULES: Rule[] = [
     evaluate(c) {
       const cl = c.node.t1.clients;
       const rej = c.node.derived.rejected_connections_delta ?? 0;
-      if (cl.connected_clients === undefined || !cl.maxclients) return idk("connected_clients or maxclients not reported");
+      if (cl.connected_clients === undefined || !cl.maxclients) {
+        const cfg = c.node.probes.find((p) => p.command === "CONFIG GET maxclients");
+        return idk(
+          cfg && cfg.status !== "ok"
+            ? "maxclients is not in this server's INFO and CONFIG GET maxclients was not allowed for this user, so the connection limit is unknown"
+            : "connected_clients or maxclients not reported",
+        );
+      }
       const used = (cl.connected_clients / cl.maxclients) * 100;
       const evidence = { connected: cl.connected_clients, maxclients: cl.maxclients, used_pct: pct(used), rejected_delta: rej };
       if (used > c.t.conn_near_max_pct || rej > 0) {
@@ -388,6 +438,16 @@ export const RULES: Rule[] = [
       if (Object.keys(h1).length === 0) {
         // Say WHY, from what was recorded, instead of guessing a cause.
         const probe = c.node.probes.find((p) => p.command === "LATENCY HISTOGRAM");
+        if (c.node.t1.engine === "dragonfly") {
+          const top = Object.entries(c.node.derived.command_window)
+            .sort((a, b) => b[1].calls - a[1].calls)
+            .slice(0, 4)
+            .map(([n, w]) => `${n.toUpperCase()} ${pct(w.usec_per_call, 1)} us`);
+          const note = `Dragonfly has no LATENCY HISTOGRAM, so p99 is not available; mean server time per call in the window: ${top.join(", ") || "no traffic"}`;
+          return slo === undefined
+            ? ok(`no slow O(N) commands. ${note}`, "confirmed_now")
+            : idk(`--slo-ms needs p99, which Dragonfly does not expose. ${note}. Measure p99 from the client side`);
+        }
         const why =
           probe?.status === "unsupported"
             ? "this server or provider does not support LATENCY HISTOGRAM (Redis before 7.0, or blocked by a managed service)"
@@ -413,14 +473,39 @@ export const RULES: Rule[] = [
       const a = c.node.extras.t0.slowlog_len;
       const b = c.node.extras.t1.slowlog_len;
       if (a === undefined || b === undefined) return idk("slowlog length not read");
+      // The slow log is a ring buffer of slowlog-max-len entries (per thread on Dragonfly, which sums them in SLOWLOG LEN).
+      // Once full, the count stops growing while new slow commands still arrive, so "no change" proves nothing.
+      // slowlog-max-len is 128 on Redis and Valkey and 20 per thread on Dragonfly unless changed; it is read when the server allows CONFIG GET.
+      const dragonfly = c.node.t1.engine === "dragonfly";
+      const maxLen = c.node.extras.t0.slowlog_max_len ?? (dragonfly ? 20 : 128);
+      const cap = maxLen * (dragonfly ? (c.node.t1.thread_count ?? 1) : 1);
+      if (b === a && a >= cap) {
+        return idk(`the slow log is full (${a} of ${cap} entries), so new slow commands replace old ones and the count cannot grow; dfly reads only the count`);
+      }
       if (b > a) {
+        // dfly's own reads (INFO, DBSIZE, MEMORY STATS...) land in the slow log too when the server is busy. They are visible in the
+        // command stats of the window, so count the ones whose mean time was over the threshold and do not blame the workload for them.
+        const thr = c.node.extras.t0.slowlog_slower_than_usec ?? 10_000;
+        const cw = c.node.derived.command_window;
+        // Redis 7 reports subcommands separately (config|get, slowlog|len); Dragonfly uses bare names.
+        const own = Object.entries(cw)
+          .filter(([n]) => DFLY_OWN_COMMANDS.has(n.split("|")[0]))
+          .map(([n, w]) => ({ n, w }))
+          .filter((x) => thr >= 0 && x.w.usec_per_call > thr);
+        const ownCount = own.reduce((s, x) => s + x.w!.calls, 0);
+        const ownList = own.map((x) => `${x.n.toUpperCase()} ${pct(x.w!.usec_per_call / 1000, 0)} ms`).join(", ");
+        const app = b - a - ownCount;
+        const evidence = { slowlog_len_before: a, slowlog_len_after: b, dfly_own_slow_reads: ownCount, threshold_ms: pct(thr / 1000, 1) };
+        if (app <= 0) {
+          return ok(`${b - a} new slow-log entries, all explained by dfly's own reads being slow on a busy server (${ownList}); none from the workload`, "confirmed_now", evidence);
+        }
         return {
           status: "firing",
           severity: "warn",
           confidence: "confirmed_now",
-          summary: `${b - a} commands crossed the slow-log threshold during the sample`,
-          evidence: { slowlog_len_before: a, slowlog_len_after: b },
-          caveat: "dfly reads only the count, never the entries, because entries contain keys and values",
+          summary: `${app} commands from the workload crossed the ${pct(thr / 1000, 1)} ms slow-log threshold during the sample${ownCount ? ` (plus ${ownCount} of dfly's own reads)` : ""}`,
+          evidence,
+          caveat: "dfly reads only the count, never the entries, because entries contain keys and values; its own reads are subtracted using the window's command stats (an estimate)",
         };
       }
       return ok("no new slow-log entries during the sample", "confirmed_now", { slowlog_len: b });
@@ -432,6 +517,7 @@ export const RULES: Rule[] = [
     basis: "sourced",
     sources: [SRC.latencyDocs],
     evaluate(c) {
+      if (c.node.t1.engine === "dragonfly") return ok("does not apply: Dragonfly snapshots without fork(), so there is no fork pause", "snapshot_only");
       const fork = c.node.t1.stats.latest_fork_usec;
       const rss = c.node.t1.memory.used_memory_rss;
       if (fork === undefined || rss === undefined || rss < 100 * MB) return idk("no fork recorded, or the dataset is too small to judge");
@@ -459,7 +545,20 @@ export const RULES: Rule[] = [
           ? { status: "firing", severity: "high", confidence: "confirmed_now", summary: "replica link to the primary is down", evidence }
           : ok("replica link is up", "confirmed_now", evidence);
       }
-      if (!r.replicas.length && !(r.connected_slaves && r.connected_slaves > 0)) {
+      const count = (x: typeof r) => Math.max(x.replicas.length, x.connected_slaves ?? 0);
+      const before = count(n.t0.replication);
+      const after = count(r);
+      if (after < before) {
+        return {
+          status: "firing",
+          severity: "high",
+          confidence: "confirmed_now",
+          summary: `${before - after} of ${before} replica(s) disconnected during the sample`,
+          evidence: { replicas_before: before, replicas_after: after, repl_backlog_size: r.repl_backlog_size },
+          caveat: "a replica that falls too far behind is dropped by the primary (client-output-buffer-limit replica) and then needs a full resync; a planned restart or failover looks the same, so check the replica",
+        };
+      }
+      if (!after) {
         return ok("no replicas attached", "confirmed_now");
       }
       const backlog = r.repl_backlog_size;
@@ -483,6 +582,7 @@ export const RULES: Rule[] = [
     sources: [SRC.infoDocs, SRC.latencyDocs],
     evaluate(c) {
       const d = c.node.derived.expired_time_cap_delta;
+      if (d === undefined && c.node.t1.engine === "dragonfly") return ok("does not apply: Dragonfly expires keys per shard and has no Redis active-expire time cap", "snapshot_only");
       if (d === undefined) return idk("expired_time_cap_reached_count not reported");
       return d > 0
         ? { status: "firing", severity: "warn", confidence: "confirmed_now", summary: "the active-expire cycle hit its time cap during the sample", evidence: { delta: d }, caveat: "often caused by many keys sharing one expiry time; add jitter to TTLs" }
@@ -574,7 +674,7 @@ export const RULES: Rule[] = [
           confidence: "confirmed_now",
           summary: `${nodes[(ops?.hottest ?? mem?.hottest) as number].id} carries ${pct(ops?.ratio, 1)}x the mean traffic: ${what}`,
           evidence,
-          caveat: "the hottest shard sets the cluster's headroom, not the average. dfly cannot name a hot key from INFO; use cache-code-review to find candidates in the code",
+          caveat: "the hottest shard sets the cluster's headroom, not the average. dfly cannot name a hot key from INFO; review the code for candidates",
         };
       }
       return ok("load is spread evenly across shards", "confirmed_now", evidence);
@@ -599,7 +699,10 @@ export const RULES: Rule[] = [
         });
       }
       const peakPct = (peak / max) * 100;
-      const cpu = n.derived.cpu_main_pct ?? 0;
+      const cpu = cpuLimitPct(n.derived);
+      if (cpu === undefined) {
+        return idk("CPU was not measured in this read (a single offline dump has no rates), and a low memory peak alone cannot show an instance is oversized", { confidence: "needs_history" });
+      }
       const evidence = { uptime_days: pct(days, 1), peak_pct_of_maxmemory: pct(peakPct), cpu_pct_now: pct(cpu), policy: lowerPolicy(c) };
       if (peakPct < c.t.oversized_peak_pct && cpu < c.t.cpu_warn_pct) {
         return {
@@ -616,4 +719,3 @@ export const RULES: Rule[] = [
   },
 ];
 
-export const RULE_IDS = RULES.map((r) => r.id);

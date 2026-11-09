@@ -5,9 +5,9 @@ const sha256hex = (data: string) => createHash("sha256").update(data, "utf8").di
 export const EMPTY_SHA256 = sha256hex("");
 
 /** RFC 3986 percent-encoding, as SigV4 requires (encodeURIComponent plus !'()*). */
-export const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
-export interface PresignInput {
+interface PresignInput {
   method?: string;
   host: string;
   path?: string;
@@ -57,7 +57,7 @@ export function presign(i: PresignInput): string {
   return `${i.host}${path}?${canonicalQuery}&X-Amz-Signature=${signature}`;
 }
 
-export interface IamTokenInput {
+interface IamTokenInput {
   /** replication group id or serverless cache name; lower-cased because ElastiCache stores names in lower case */
   cacheName: string;
   userId: string;

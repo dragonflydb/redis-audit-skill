@@ -1,6 +1,6 @@
 export const SCHEMA = "dfly.snapshot/v1";
 
-export interface ReplicaSample {
+interface ReplicaSample {
   state?: string;
   offset?: number;
   lag?: number;
@@ -13,6 +13,8 @@ export interface NodeSample {
   mode?: string;
   uptime_s?: number;
   io_threads_active?: number;
+  /** Dragonfly: number of proactor threads that all execute commands (shared-nothing) */
+  thread_count?: number;
   role?: string;
   cluster_enabled?: boolean;
   memory: Partial<Record<(typeof MEMORY_FIELDS)[number], number>> & { maxmemory_policy?: string };
@@ -78,6 +80,7 @@ export const STATS_FIELDS = [
   "total_eviction_exceeded_time",
   "current_eviction_exceeded_time",
   "instantaneous_ops_per_sec",
+  "oom_rejections",
 ] as const;
 
 export const CLIENT_FIELDS = ["connected_clients", "blocked_clients", "maxclients", "cluster_connections"] as const;

@@ -1,4 +1,5 @@
-import { mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { ACCESS, accessView } from "./doctor-access.js";
 import { dirname, resolve } from "node:path";
 import { AxiError } from "axi-sdk-js";
 import { collectLive, CollectError, type NodeCollection } from "../collect/live.js";
@@ -16,7 +17,7 @@ import { collectGcp, GCP_PERMISSIONS, type GcpProduct } from "../collect/cloud-g
 import { AZURE_PERMISSIONS, collectAzure } from "../collect/cloud-azure.js";
 import { distinctive, genericLeaks, portHit, redactCheck } from "../snapshot/redact-check.js";
 import { compact } from "../output/compact.js";
-import { flagHelp, parseFlags, type FlagSpecs } from "../output/flags.js";
+import { flagHelp, parseFlags, wantsHelp, type FlagSpecs } from "../output/flags.js";
 import { aclFor, type AclProvider } from "./doctor-acl.js";
 import { ALL_RULES, evaluate, sortFindings } from "../rules/engine.js";
 import { DEFAULT_THRESHOLDS } from "../rules/thresholds.js";
@@ -36,29 +37,21 @@ export const DOCTOR_FLAGS: FlagSpecs = {
   "resource-group": { type: "string", desc: "Azure resource group (alternative to --azure-resource-id)" },
   name: { type: "string", desc: "Azure cache name (alternative to --azure-resource-id)" },
   "azure-product": { type: "string", desc: "redis (Azure Cache for Redis, default) | redisEnterprise (Azure Managed Redis)" },
-  "azure-api-version": { type: "string", desc: "override the ARM api-version for the cache resource" },
   "replication-group": { type: "string", desc: "ElastiCache replication group id (with --cloud aws)" },
   "cache-cluster": { type: "string", desc: "ElastiCache cache cluster id, for non-replicated clusters (with --cloud aws)" },
   region: { type: "string", desc: "AWS region (or set AWS_REGION)" },
   "aws-profile": { type: "string", desc: "AWS profile for credentials (SSO/assume-role profiles work)" },
   days: { type: "number", desc: "days of provider metrics to read (default 14, 1-60)" },
-  "aws-endpoint": { type: "string", desc: "override the AWS API endpoint (for tests against an emulator)" },
   live: { type: "boolean", desc: "with --cloud: also read the server itself (uses REDIS_URL or the other connection flags)" },
   "from-file": { type: "string", desc: "parse output of `dfly doctor script` (or a bare INFO ALL dump) instead of connecting; no network access" },
-  url: { type: "string", desc: "redis:// or rediss:// URL (a password in argv is recorded as a warning; prefer REDIS_URL or --profile)" },
+  url: { type: "string", desc: "redis:// or rediss:// URL without a password (passwords on the command line are refused; use --profile, --password-file or REDIS_URL)" },
   profile: { type: "string", desc: "named section in ~/.config/dfly/credentials (must be chmod 600)" },
   "password-file": { type: "string", desc: "file containing only the password" },
   "url-file": { type: "string", desc: "file containing only the URL" },
   "password-command": { type: "string", desc: "command that prints the password (e.g. a secrets manager)" },
-  "password-stdin": { type: "boolean", desc: "read the password from stdin" },
-  "url-stdin": { type: "boolean", desc: "read the URL from stdin" },
   "env-file": { type: "string", desc: ".env file to read the URL from (never printed)" },
   "env-key": { type: "string", desc: "variable name in the env file (default REDIS_URL)" },
-  host: { type: "string", desc: "host (with --port)" },
-  port: { type: "number", desc: "port (default 6379)" },
   user: { type: "string", desc: "ACL username" },
-  password: { type: "string", desc: "password (avoid: ends up in shell history and agent transcripts)" },
-  tls: { type: "boolean", desc: "use TLS (implied by rediss://)" },
   "tls-ca": { type: "string", desc: "CA certificate file" },
   "tls-cert": { type: "string", desc: "client certificate (mTLS)" },
   "tls-key": { type: "string", desc: "client key (mTLS)" },
@@ -68,7 +61,6 @@ export const DOCTOR_FLAGS: FlagSpecs = {
   "sentinel-master": { type: "string", desc: "master name as configured in Sentinel (required with --sentinel)" },
   "sentinel-password-file": { type: "string", desc: "file containing the Sentinel password (or set DFLY_SENTINEL_PASSWORD)" },
   "all-nodes": { type: "boolean", desc: "cluster mode: read every primary (found via CLUSTER SHARDS) and compare shards; addresses are never saved" },
-  "strict-secrets": { type: "boolean", desc: "refuse to run if a secret was passed in argv" },
   sample: { type: "number", desc: "seconds between the two reads (default 60, 1-300)" },
   timeout: { type: "number", desc: "per-command timeout in seconds (default 10)" },
   "slo-ms": { type: "number", desc: "your p99 latency objective in ms; without it latency is only checked for O(N) commands" },
@@ -77,7 +69,7 @@ export const DOCTOR_FLAGS: FlagSpecs = {
   json: { type: "boolean", desc: "print the snapshot JSON to stdout instead of the summary" },
 };
 
-export const DOCTOR_HELP = `dfly doctor — collect a read-only snapshot of a running Redis/Valkey/ElastiCache.
+const DOCTOR_HELP = `dfly doctor — collect a read-only snapshot of a running Redis, Valkey or Dragonfly, or of ElastiCache, Memorystore or Azure Cache.
 
 Only read commands from a fixed allowlist are ever sent (see \`dfly doctor commands\`).
 Key names, values, hosts, passwords and client names are never written to the snapshot.
@@ -88,12 +80,13 @@ usage:
   dfly doctor --cloud aws --replication-group <id> --region <r>   provider config + 14 days of metrics, no Redis password
   dfly doctor --cloud gcp --project <p> --location <region> --instance <id>        Memorystore (Redis, Redis Cluster, Valkey)
   dfly doctor --cloud azure --azure-resource-id <arm id>                          Azure Cache for Redis / Azure Managed Redis
+  dfly doctor access [--deployment <id>]  what access dfly needs for self-hosted, Dragonfly, ElastiCache, Memorystore, Azure, Redis Cloud or an SRE-run cache
   dfly doctor iam-policy --cloud aws|gcp|azure   print the read-only permissions each mode needs
   dfly doctor --from-file <file>           parse a file made on a host that can reach Redis (no network from dfly)
   dfly doctor script                       print the read-only shell script that makes that file
   dfly doctor commands                     list every command doctor can send
   dfly doctor rules                        list the checks, their thresholds and sources
-  dfly doctor acl --provider <self|elasticache|elasticache-serverless|redis-cloud> [--engine redis|valkey] [--version x.y]
+  dfly doctor acl --provider <self|dragonfly|elasticache|elasticache-serverless|redis-cloud> [--engine redis|valkey] [--version x.y]
 
 flags:
 ${flagHelp(DOCTOR_FLAGS)}
@@ -105,7 +98,7 @@ examples:
 
 const round = (n: number | undefined, p = 2) => (n === undefined ? undefined : Math.round(n * 10 ** p) / 10 ** p);
 
-export const PRIVACY_LINE =
+const PRIVACY_LINE =
   "kept: memory, ops, hit rate, evictions, cpu, clients, replication, keyspace counts, command stats. removed: host, port, password, user, ip addresses, run id, file paths, key names, values, client names";
 
 function findingsSummary(snap: Snapshot) {
@@ -164,24 +157,47 @@ function summarize(snap: Snapshot, file: string) {
   }
   const n = snap.nodes[0];
   const d = n.derived;
+  // A cluster's headline must describe the cluster, not whichever node happened to be listed first: totals for traffic,
+  // and the hottest node for anything that saturates per node (memory, CPU).
+  const nodes = snap.nodes;
+  const multi = nodes.length > 1;
+  const sum = (f: (x: (typeof nodes)[number]) => number | undefined) => nodes.reduce((t, x) => t + (f(x) ?? 0), 0);
+  const hottest = (f: (x: (typeof nodes)[number]) => number | undefined) =>
+    nodes.reduce<{ v?: number; id?: string }>((best, x) => (f(x) !== undefined && (best.v === undefined || f(x)! > best.v) ? { v: f(x), id: x.id } : best), {});
+  const memHot = hottest((x) => x.derived.used_pct_of_max);
+  const cpuHot = hottest((x) => x.derived.cpu_main_pct);
+  const allHot = hottest((x) => x.derived.cpu_all_threads_pct);
+  const reads = sum((x) => x.derived.reads_per_sec);
+  const hits = sum((x) => (x.derived.reads_per_sec ?? 0) * (x.derived.hit_rate_window ?? 0));
+  const rejected = sum((x) => x.derived.rejected_per_sec);
   return {
     snapshot: file,
-    target: `${snap.meta.engine} ${snap.meta.version ?? "?"}, role ${n.role ?? "?"}, provider ${snap.meta.provider_hint}`,
+    target: `${snap.meta.engine} ${snap.meta.version ?? "?"}, ${multi ? `${nodes.length} primaries` : `role ${n.role ?? "?"}`}, provider ${snap.meta.provider_hint}`,
     window_s: snap.meta.sample_s,
-    memory: {
-      used_mb: round((n.t1.memory.used_memory ?? 0) / 1048576, 1),
-      maxmemory_mb: n.t1.memory.maxmemory ? round(n.t1.memory.maxmemory / 1048576, 1) : "unlimited",
-      used_pct_of_max: round(d.used_pct_of_max, 1),
-      policy: n.t1.memory.maxmemory_policy,
-    },
-    ops_per_sec: round(d.ops_per_sec, 1),
-    hit_rate_window: round(d.hit_rate_window, 3),
-    hit_rate_lifetime: round(d.hit_rate_lifetime, 3),
-    uptime_s: n.t1.uptime_s,
-    evictions_per_sec: round(d.evictions_per_sec, 2),
-    cpu_main_pct: round(d.cpu_main_pct, 1),
-    clients: `${n.t1.clients.connected_clients ?? "?"} of ${n.t1.clients.maxclients ?? "?"}`,
-    replication: `${n.t1.role ?? "?"}, ${n.t1.replication.connected_slaves ?? 0} replicas`,
+    memory: multi
+      ? {
+          used_mb_total: round(sum((x) => x.t1.memory.used_memory) / 1048576, 1),
+          fullest_node: memHot.id ? `${memHot.id} at ${round(memHot.v, 1)}% of its maxmemory` : "maxmemory not set",
+          policy: n.t1.memory.maxmemory_policy,
+        }
+      : {
+          used_mb: round((n.t1.memory.used_memory ?? 0) / 1048576, 1),
+          maxmemory_mb: n.t1.memory.maxmemory ? round(n.t1.memory.maxmemory / 1048576, 1) : "unlimited",
+          used_pct_of_max: round(d.used_pct_of_max, 1),
+          policy: n.t1.memory.maxmemory_policy,
+        },
+    ops_per_sec: round(multi ? sum((x) => x.derived.ops_per_sec) : d.ops_per_sec, 1),
+    rejected_calls_per_sec: rejected > 0 ? round(rejected, 1) : undefined,
+    hit_rate_window: round(multi ? (reads > 0 ? hits / reads : undefined) : d.hit_rate_window, 3),
+    hit_rate_lifetime: multi ? undefined : round(d.hit_rate_lifetime, 3),
+    uptime_s: multi ? undefined : n.t1.uptime_s,
+    evictions_per_sec: round(multi ? sum((x) => x.derived.evictions_per_sec) : d.evictions_per_sec, 2),
+    cpu_main_pct: multi ? (cpuHot.id ? `${round(cpuHot.v, 1)} (hottest: ${cpuHot.id})` : undefined) : round(d.cpu_main_pct, 1),
+    cpu_all_threads_pct: multi
+      ? allHot.id ? `${round(allHot.v, 1)} (hottest: ${allHot.id})` : undefined
+      : d.cpu_all_threads_pct !== undefined ? `${round(d.cpu_all_threads_pct, 1)} (${round(d.cpu_cores_used, 1)} of ${d.cpu_threads} cores busy)` : undefined,
+    clients: multi ? `${sum((x) => x.t1.clients.connected_clients)} across ${nodes.length} nodes` : `${n.t1.clients.connected_clients ?? "?"} of ${n.t1.clients.maxclients ?? "?"}`,
+    replication: multi ? `${sum((x) => x.t1.replication.connected_slaves)} replicas across ${nodes.length} primaries` : `${n.t1.role ?? "?"}, ${n.t1.replication.connected_slaves ?? 0} replicas`,
     workload: snap.meta.workload ? `${snap.meta.workload.class}${snap.meta.workload.evidence.length ? ` (${snap.meta.workload.evidence[0]})` : ""}` : undefined,
     ...(snap.nodes.length > 1
       ? {
@@ -191,6 +207,7 @@ function summarize(snap: Snapshot, file: string) {
             used_pct_of_max: round(x.derived.used_pct_of_max, 1),
             ops_per_sec: round(x.derived.ops_per_sec, 0),
             cpu_main_pct: round(x.derived.cpu_main_pct, 0),
+            cpu_all_threads_pct: round(x.derived.cpu_all_threads_pct, 0),
           })),
         }
       : {}),
@@ -204,7 +221,7 @@ function summarize(snap: Snapshot, file: string) {
 
 function toAxi(e: unknown): never {
   if (e instanceof CredentialError) {
-    const usage = e.code === "NO_TARGET" || e.code === "BAD_URL";
+    const usage = e.code === "NO_TARGET" || e.code === "BAD_URL" || e.code === "SECRET_IN_ARGV";
     throw new AxiError(e.message, usage ? "VALIDATION_ERROR" : e.code, e.help);
   }
   if (e instanceof CollectError) throw new AxiError(e.message, e.code, e.help);
@@ -228,34 +245,109 @@ export async function doctorCommand(args: string[]): Promise<Record<string, unkn
   }
 }
 
+interface Sub {
+  summary: string;
+  usage: string;
+  flags: FlagSpecs;
+  positionals?: number;
+  examples: string[];
+  run: (flags: Record<string, string | number | boolean>, positionals: string[]) => Record<string, unknown>;
+}
+
+/** Every doctor subcommand declares its own flags, arguments and help, so all of them reject bad input the same way. */
+const SUBS: Record<string, Sub> = {
+  view: {
+    summary: "show a saved snapshot (the same summary `dfly doctor` prints; --full for every field)",
+    usage: "dfly doctor view <file> [--full]",
+    flags: { full: { type: "boolean", desc: "print every field of the snapshot" } },
+    positionals: 1,
+    examples: ["dfly doctor view dfly-snapshot-20261109T085742Z.json", "dfly doctor view dfly-snapshot-20261109T085742Z.json --full"],
+    run: (f, p) => viewSnapshot(p[0], !!f.full),
+  },
+  rules: {
+    summary: "every check, whether its threshold is sourced or heuristic, and the default thresholds",
+    usage: "dfly doctor rules [--full]",
+    flags: { full: { type: "boolean", desc: "also print each check's sources" } },
+    examples: ["dfly doctor rules", "dfly doctor rules --full"],
+    run: (f) => rulesView(!!f.full),
+  },
+  commands: {
+    summary: "every command doctor can send to a server (all read-only), and what it never sends",
+    usage: "dfly doctor commands",
+    flags: {},
+    examples: ["dfly doctor commands"],
+    run: () => commandsView(),
+  },
+  access: {
+    summary: "what access dfly needs for each way a cache is run, what it never needs, and how far each path was tested",
+    usage: "dfly doctor access [--deployment <id>]",
+    flags: { deployment: { type: "string", desc: `one of: ${Object.keys(ACCESS).join(", ")}` } },
+    examples: ["dfly doctor access", "dfly doctor access --deployment elasticache", "dfly doctor access --deployment sre-managed"],
+    run: (f) => accessView(f.deployment as string | undefined),
+  },
+  acl: {
+    summary: "the minimal read-only user for an audit (no key access, no CONFIG)",
+    usage: "dfly doctor acl --provider <self|dragonfly|elasticache|elasticache-serverless|redis-cloud> [--engine redis|valkey] [--version x.y]",
+    flags: {
+      provider: { type: "string", desc: "self | dragonfly | elasticache | elasticache-serverless | redis-cloud (required)" },
+      engine: { type: "string", desc: "redis | valkey (default redis)" },
+      version: { type: "string", desc: "server version, e.g. 7.2 (default 7)" },
+    },
+    examples: ["dfly doctor acl --provider self", "dfly doctor acl --provider elasticache --engine valkey --version 8.0"],
+    run: (f) => aclView(f),
+  },
+  "iam-policy": {
+    summary: "the read-only cloud permissions `dfly doctor --cloud` needs",
+    usage: "dfly doctor iam-policy --cloud <aws|gcp|azure>",
+    flags: { cloud: { type: "string", desc: "aws | gcp | azure (required)" } },
+    examples: ["dfly doctor iam-policy --cloud aws"],
+    run: (f) => {
+      const out = f.cloud === "aws" ? AWS_READ_POLICY : f.cloud === "gcp" ? GCP_PERMISSIONS : f.cloud === "azure" ? AZURE_PERMISSIONS : undefined;
+      if (!out) throw new AxiError("--cloud aws|gcp|azure is required", "VALIDATION_ERROR", ["dfly doctor iam-policy --cloud aws"]);
+      process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
+      return {};
+    },
+  },
+  script: {
+    summary: "print a read-only shell script that collects what `dfly doctor --from-file` parses, for hosts dfly cannot reach",
+    usage: "dfly doctor script > collect.sh",
+    flags: {},
+    examples: ["dfly doctor script > collect.sh && sh collect.sh > bundle.txt && dfly doctor --from-file bundle.txt"],
+    run: () => {
+      process.stdout.write(COLLECT_SCRIPT);
+      return {};
+    },
+  },
+};
+
+const subHelp = (name: string, s: Sub) =>
+  `dfly doctor ${name} — ${s.summary}\n\nusage:\n  ${s.usage}\n\nflags:\n${flagHelp(s.flags)}\n\nexamples:\n${s.examples.map((e) => `  ${e}`).join("\n")}\n`;
+
 async function doctorInner(args: string[]): Promise<Record<string, unknown>> {
   const sub = args[0];
-  if (sub === "commands") return commandsView();
-  if (sub === "acl") return aclView(args.slice(1));
-  if (sub === "rules") return rulesView();
-  if (sub === "iam-policy") {
-    const { flags } = parseFlags("doctor iam-policy", args.slice(1), { cloud: { type: "string", desc: "aws | gcp | azure" } });
-    const out = flags.cloud === "aws" ? AWS_READ_POLICY : flags.cloud === "gcp" ? GCP_PERMISSIONS : flags.cloud === "azure" ? AZURE_PERMISSIONS : undefined;
-    if (!out) throw new AxiError("--cloud aws|gcp|azure is required", "VALIDATION_ERROR", ["dfly doctor iam-policy --cloud aws|gcp|azure"]);
-    process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
-    return {};
-  }
-  if (sub === "script") {
-    parseFlags("doctor script", args.slice(1), {});
-    process.stdout.write(COLLECT_SCRIPT);
-    return {};
-  }
-  if (sub === "view") return viewSnapshot(args.slice(1));
   if (sub && !sub.startsWith("-")) {
-    throw new AxiError(`unknown doctor subcommand: ${sub}`, "VALIDATION_ERROR", [
-      "subcommands: view, commands, rules, script, iam-policy, acl (or no subcommand to collect). Run `dfly doctor --help`",
-    ]);
+    const s = SUBS[sub];
+    if (!s) {
+      throw new AxiError(`unknown doctor subcommand: ${sub}`, "VALIDATION_ERROR", [
+        `subcommands: ${Object.keys(SUBS).join(", ")} (or none, to collect a snapshot). Run \`dfly doctor --help\``,
+      ]);
+    }
+    if (wantsHelp(args)) {
+      process.stdout.write(subHelp(sub, s));
+      return {};
+    }
+    const { flags, positionals } = parseFlags(`doctor ${sub}`, args.slice(1), s.flags, s.positionals ?? 0);
+    return s.run(flags, positionals);
+  }
+  if (wantsHelp(args)) {
+    process.stdout.write(DOCTOR_HELP);
+    return {};
   }
 
   const { flags } = parseFlags("doctor", args, DOCTOR_FLAGS);
   const sampleS = (flags.sample as number | undefined) ?? 60;
   if (sampleS < 1 || sampleS > 300) {
-    throw new AxiError("--sample must be between 1 and 300 seconds", "VALIDATION_ERROR");
+    throw new AxiError("--sample must be between 1 and 300 seconds", "VALIDATION_ERROR", ["dfly doctor --sample 60"]);
   }
 
   try {
@@ -265,7 +357,7 @@ async function doctorInner(args: string[]): Promise<Record<string, unknown>> {
     let port: number | undefined;
     let password: string | undefined;
     let username: string | undefined;
-    let warnings: string[] = [];
+    const warnings: string[] = [];
     const fromFile = flags["from-file"] as string | undefined;
     let sentinelSecret: string | undefined;
     let cloudData: CloudData | undefined;
@@ -276,9 +368,11 @@ async function doctorInner(args: string[]): Promise<Record<string, unknown>> {
       throw new AxiError(`--cloud ${cloudFlag} is not supported`, "VALIDATION_ERROR", ["supported: --cloud aws | gcp | azure"]);
     }
     const days = (flags.days as number | undefined) ?? 14;
-    if (days < 1 || days > 60) throw new AxiError("--days must be between 1 and 60", "VALIDATION_ERROR");
+    if (days < 1 || days > 60) throw new AxiError("--days must be between 1 and 60", "VALIDATION_ERROR", ["dfly doctor --cloud <aws|gcp|azure> ... --days 14"]);
+    const timeoutS = (flags.timeout as number | undefined) ?? 10;
+    if (timeoutS < 1 || timeoutS > 120) throw new AxiError("--timeout must be between 1 and 120 seconds", "VALIDATION_ERROR", ["dfly doctor --timeout 10"]);
     // With --cloud, the server itself is read only when a connection is named explicitly (or --live).
-    const liveFlagNames = ["url", "profile", "host", "password-file", "url-file", "password-command", "password-stdin", "url-stdin", "env-file", "sentinel", "all-nodes", "live"];
+    const liveFlagNames = ["url", "profile", "password-file", "url-file", "password-command", "env-file", "sentinel", "all-nodes", "live"];
     const wantsLive = !cloudFlag || !!fromFile || liveFlagNames.some((k) => flags[k] !== undefined);
     if (cloudFlag === "aws") {
       const got = await collectAws({
@@ -286,7 +380,7 @@ async function doctorInner(args: string[]): Promise<Record<string, unknown>> {
         cacheCluster: flags["cache-cluster"] as string | undefined,
         region: flags.region as string | undefined,
         profile: flags["aws-profile"] as string | undefined,
-        endpoint: flags["aws-endpoint"] as string | undefined,
+        endpoint: process.env.DFLY_AWS_ENDPOINT, // tests against an AWS emulator only
         days,
         log: (l) => process.stderr.write(`${l}\n`),
       });
@@ -319,7 +413,7 @@ async function doctorInner(args: string[]): Promise<Record<string, unknown>> {
         if (kind !== "redis" && kind !== "redisEnterprise") throw new AxiError("--azure-product must be redis or redisEnterprise", "VALIDATION_ERROR");
         resourceId = `/subscriptions/${sub}/resourceGroups/${rg}/providers/Microsoft.Cache/${kind}/${nm}`;
       }
-      const got = await collectAzure({ resourceId, apiVersion: flags["azure-api-version"] as string | undefined, days, log: (l) => process.stderr.write(`${l}\n`) });
+      const got = await collectAzure({ resourceId, days, log: (l) => process.stderr.write(`${l}\n`) });
       cloudData = got.data;
       cloudIds = got.identifiers;
     }
@@ -337,20 +431,13 @@ async function doctorInner(args: string[]): Promise<Record<string, unknown>> {
     } else {
       const target = resolveTarget({
         url: flags.url as string | undefined,
-        host: flags.host as string | undefined,
-        port: flags.port as number | undefined,
         user: flags.user as string | undefined,
-        password: flags.password as string | undefined,
-        tls: flags.tls as boolean | undefined,
         profile: flags.profile as string | undefined,
         passwordFile: flags["password-file"] as string | undefined,
         urlFile: flags["url-file"] as string | undefined,
         passwordCommand: flags["password-command"] as string | undefined,
-        passwordStdin: flags["password-stdin"] as boolean | undefined,
-        urlStdin: flags["url-stdin"] as boolean | undefined,
         envFile: flags["env-file"] as string | undefined,
         envKey: flags["env-key"] as string | undefined,
-        strictSecrets: flags["strict-secrets"] as boolean | undefined,
       });
       if (flags["aws-iam"]) {
         const cacheName = flags["aws-cache-name"] as string | undefined;
@@ -361,28 +448,24 @@ async function doctorInner(args: string[]): Promise<Record<string, unknown>> {
           ]);
         }
         if (!target.tls) {
-          throw new AxiError("IAM authentication requires TLS", "VALIDATION_ERROR", ["use a rediss:// URL or --tls"]);
+          throw new AxiError("IAM authentication requires TLS", "VALIDATION_ERROR", ["use a rediss:// URL"]);
         }
         const auth = await iamAuth({ cacheName, userId, region: flags.region as string | undefined, serverless: flags.serverless as boolean | undefined, profile: flags["aws-profile"] as string | undefined });
         target.password = auth.password;
         target.username = auth.username;
         iamSecrets = auth.secrets;
       }
-      ({ host, port, password, username } = target);
-      warnings = target.warnings;
-
-      for (const w of target.warnings) {
-        if (w === "credential_in_argv") {
-          process.stderr.write(
-            "warning: a secret was passed on the command line. It may be in your shell history and this agent's transcript. Rotate it, then use --profile, --password-file or --password-command.\n",
-          );
-        }
+      if (flags.user && !target.password) {
+        throw new AxiError("--user needs a password to authenticate with", "VALIDATION_ERROR", [
+          "dfly login <name> (saves the user and password), then dfly doctor --profile <name>",
+          "or add --password-file <path> or --password-command <cmd>",
+        ]);
       }
-
+      ({ host, port, password, username } = target);
       const liveOpts = {
         target,
         sampleS,
-        timeoutMs: ((flags.timeout as number | undefined) ?? 10) * 1000,
+        timeoutMs: timeoutS * 1000,
         tlsCa: flags["tls-ca"] as string | undefined,
         tlsCert: flags["tls-cert"] as string | undefined,
         tlsKey: flags["tls-key"] as string | undefined,
@@ -434,14 +517,16 @@ async function doctorInner(args: string[]): Promise<Record<string, unknown>> {
     const text = JSON.stringify(snap, null, 2);
 
     // Self-check before anything is written: nothing the caller knows to be secret may appear.
+    // Secrets are always checked. Names (hosts, users, ids) are checked only when distinctive: a host called "redis" or a user
+    // called "default" is also ordinary snapshot vocabulary ("engine": "redis"), and the snapshot never reads these values anyway.
     const check = redactCheck(text, [
       { label: "password", value: password },
-      { label: "username", value: username },
-      { label: "host", value: host },
+      { label: "username", value: username && distinctive(username) ? username : undefined },
+      { label: "host", value: distinctive(host) ? host : undefined },
       { label: "sentinel-password", value: sentinelSecret },
       ...cloudIds.filter(distinctive).map((v, i) => ({ label: `cloud-id-${i}`, value: v })),
       ...iamSecrets.map((v, i) => ({ label: `iam-secret-${i}`, value: v })),
-      ...(cluster?.hosts ?? []).map((h, i) => ({ label: `node-host-${i}`, value: h })),
+      ...(cluster?.hosts ?? []).filter(distinctive).map((h, i) => ({ label: `node-host-${i}`, value: h })),
     ]);
     const leaks = genericLeaks(text);
     if (!check.ok || leaks.length > 0 || portHit(text, port)) {
@@ -452,25 +537,40 @@ async function doctorInner(args: string[]): Promise<Record<string, unknown>> {
 
     if (flags.json) {
       process.stdout.write(`${text}\n`);
-      return { privacy: PRIVACY_LINE };
+      return {};
     }
 
     const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-    const file = resolve((flags.out as string | undefined) ?? `dfly-snapshot-${stamp}.json`);
+    const defaultName = `dfly-snapshot-${stamp}.json`;
+    let file = resolve((flags.out as string | undefined) ?? defaultName);
+    // --out may name a directory (an agent often passes one): put the default file name inside it.
+    try {
+      if (statSync(file).isDirectory()) file = resolve(file, defaultName);
+    } catch {
+      /* does not exist yet: it is a file path */
+    }
+    // A regular file is written beside the target and renamed, so a failure never leaves a half-written file or removes one that
+    // was already there. A device or pipe (--out /dev/null to see only the summary) is written to directly.
+    const tmp = `${file}.${process.pid}.tmp`;
     try {
       mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, `${text}\n`, { mode: 0o600 });
+      const existing = statSync(file, { throwIfNoEntry: false });
+      if (existing && !existing.isFile()) {
+        writeFileSync(file, `${text}\n`);
+      } else {
+        writeFileSync(tmp, `${text}\n`, { mode: 0o600 });
+        renameSync(tmp, file);
+      }
     } catch {
-      rmSync(file, { force: true });
+      rmSync(tmp, { force: true });
       throw new AxiError("could not write the snapshot file", "WRITE_FAILED", ["pass --out <path> to a writable location"]);
     }
 
     return compact({
       ...summarize(snap, file),
       help: [
-        `Run \`dfly doctor view ${file}\` to see every field`,
-        "Give the file (or its path) to your agent and have it follow `dfly skills show redis-cost-audit`",
-        "Run `dfly skills show redis-cost-audit` to read the instructions your agent will follow (works with any agent harness)",
+        `Run \`dfly doctor view ${file} --full\` to see every field`,
+        "Run `dfly skills show --ref snapshot-report` for how an agent should explain these findings",
       ],
     });
   } catch (e) {
@@ -502,15 +602,16 @@ function loadThresholds(path: string | undefined, sloMs: number | undefined): Pa
   return out;
 }
 
-function rulesView() {
+function rulesView(full: boolean) {
   return {
     rules: ALL_RULES.map((r) => ({ id: r.id, basis: r.basis, title: r.title })),
     count: `${ALL_RULES.length} checks`,
     thresholds: DEFAULT_THRESHOLDS,
-    sources: Object.fromEntries(ALL_RULES.map((r) => [r.id, r.sources])),
+    ...(full ? { sources: Object.fromEntries(ALL_RULES.map((r) => [r.id, r.sources])) } : {}),
     help: [
       "basis=sourced means the threshold comes from a vendor doc or a widely used alert rule; heuristic means it is dfly's own choice",
       "Override with `dfly doctor --thresholds <file.json>` or `--slo-ms <ms>`",
+      ...(full ? [] : ["Run `dfly doctor rules --full` for each check's sources"]),
     ],
   };
 }
@@ -520,44 +621,33 @@ function commandsView() {
     commands: COMMAND_PLAN,
     count: `${COMMAND_PLAN.length} commands, all read-only`,
     never_sent: ["SLOWLOG GET", "CLIENT LIST", "KEYS", "SCAN", "MONITOR", "OBJECT", "MEMORY USAGE", "DEBUG", "FLUSH*", "CONFIG SET", "any write"],
-    help: ["Run `dfly doctor acl --provider <self|elasticache>` for a read-only user that can run exactly these"],
+    help: ["Run `dfly doctor acl --provider <self|dragonfly|elasticache|elasticache-serverless|redis-cloud>` for a read-only user that can run exactly these"],
   };
 }
 
-function aclView(args: string[]) {
-  const { flags } = parseFlags("doctor acl", args, {
-    provider: { type: "string", desc: "self | elasticache | elasticache-serverless | redis-cloud" },
-    engine: { type: "string", desc: "redis | valkey (default redis)" },
-    version: { type: "string", desc: "server version, e.g. 7.2" },
-  });
-  const provider = flags.provider as AclProvider | undefined;
-  const valid = ["self", "elasticache", "elasticache-serverless", "redis-cloud"];
-  if (!provider || !valid.includes(provider)) {
-    throw new AxiError("--provider is required", "VALIDATION_ERROR", [
-      `dfly doctor acl --provider <${valid.join("|")}> [--engine redis|valkey] [--version x.y]`,
+const ACL_PROVIDERS = ["self", "dragonfly", "elasticache", "elasticache-serverless", "redis-cloud"];
+
+function aclView(f: Record<string, string | number | boolean>) {
+  const provider = f.provider as string | undefined;
+  if (!provider || !ACL_PROVIDERS.includes(provider)) {
+    throw new AxiError(provider ? `unknown --provider ${provider}` : "--provider is required", "VALIDATION_ERROR", [
+      `dfly doctor acl --provider <${ACL_PROVIDERS.join("|")}>`,
     ]);
   }
-  return { ...aclFor(provider, (flags.engine as string | undefined) ?? "redis", flags.version as string | undefined) };
+  const engine = (f.engine as string | undefined) ?? "redis";
+  if (engine !== "redis" && engine !== "valkey") throw new AxiError("--engine must be redis or valkey", "VALIDATION_ERROR", [`dfly doctor acl --provider ${provider} --engine valkey`]);
+  return { ...aclFor(provider as AclProvider, engine, f.version as string | undefined) };
 }
 
-function viewSnapshot(args: string[]) {
-  const { flags, positionals } = parseFlags("doctor view", args, {
-    full: { type: "boolean", desc: "print every field" },
-  });
-  const path = positionals[0];
-  if (!path) {
-    throw new AxiError("a snapshot file is required", "VALIDATION_ERROR", ["dfly doctor view <file> [--full]"]);
-  }
+function viewSnapshot(path: string | undefined, full: boolean) {
+  if (!path) throw new AxiError("a snapshot file is required", "VALIDATION_ERROR", ["dfly doctor view <file> [--full]"]);
   let snap: Snapshot;
   try {
     snap = JSON.parse(readFileSync(path, "utf8")) as Snapshot;
   } catch {
-    throw new AxiError("could not read that file as a dfly snapshot", "BAD_SNAPSHOT", [
-      "collect one with `dfly doctor`",
-    ]);
+    throw new AxiError("could not read that file as a dfly snapshot", "BAD_SNAPSHOT", ["collect one with `dfly doctor`"]);
   }
-  if (snap.schema !== "dfly.snapshot/v1") {
-    throw new AxiError("not a dfly.snapshot/v1 file", "BAD_SNAPSHOT");
-  }
-  return flags.full ? (snap as unknown as Record<string, unknown>) : summarize(snap, path);
+  if (snap.schema !== "dfly.snapshot/v1") throw new AxiError("not a dfly.snapshot/v1 file", "BAD_SNAPSHOT", ["collect one with `dfly doctor`"]);
+  if (full) return snap as unknown as Record<string, unknown>;
+  return { ...summarize(snap, path), help: [`Run \`dfly doctor view ${path} --full\` for every field`] };
 }

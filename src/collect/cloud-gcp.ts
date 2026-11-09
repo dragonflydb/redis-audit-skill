@@ -6,7 +6,7 @@ import { defaultTokenDeps, gcpToken, type TokenDeps } from "./tokens.js";
 
 export type GcpProduct = "redis" | "redis-cluster" | "valkey";
 
-export interface GcpOptions {
+interface GcpOptions {
   project: string;
   location: string;
   instance: string;
@@ -244,10 +244,10 @@ export async function collectGcp(opts: GcpOptions): Promise<{ data: CloudData; i
   let denied = 0;
   log(`reading ${opts.days} days of Cloud Monitoring (${def.specs.length} queries)`);
   for (const s of def.specs) {
-    const mk = (withRole: boolean, aligner: string) => `metric.type = ${q(s.metric)} AND ${resFilter}${withRole ? ' AND metric.labels.role = "primary"' : ""}`;
+    const mk = (withRole: boolean) => `metric.type = ${q(s.metric)} AND ${resFilter}${withRole ? ' AND metric.labels.role = "primary"' : ""}`;
     try {
-      let r = await listSeries(base, tok.token, opts.project, mk(!!s.role, s.aligner), s.aligner, start, end);
-      if (r.series === 0 && s.role) r = await listSeries(base, tok.token, opts.project, mk(false, s.aligner), s.aligner, start, end);
+      let r = await listSeries(base, tok.token, opts.project, mk(!!s.role), s.aligner, start, end);
+      if (r.series === 0 && s.role) r = await listSeries(base, tok.token, opts.project, mk(false), s.aligner, start, end);
       if (r.values.length === 0) continue;
       earliest = Math.min(earliest, r.earliest);
       for (const c of s.canonical) {
@@ -258,7 +258,7 @@ export async function collectGcp(opts: GcpOptions): Promise<{ data: CloudData; i
       if (e instanceof HttpError && e.status === 400 && s.aligner === "ALIGN_SUM") {
         // Valkey eviction kind is unverified: if Google rejects ALIGN_SUM for a CUMULATIVE metric, use ALIGN_DELTA.
         try {
-          const r = await listSeries(base, tok.token, opts.project, mk(!!s.role, "ALIGN_DELTA"), "ALIGN_DELTA", start, end);
+          const r = await listSeries(base, tok.token, opts.project, mk(!!s.role), "ALIGN_DELTA", start, end);
           if (r.values.length) {
             earliest = Math.min(earliest, r.earliest);
             for (const c of s.canonical) (grouped.get(c) ?? grouped.set(c, []).get(c)!).push({ stat: s.stat, values: r.values });

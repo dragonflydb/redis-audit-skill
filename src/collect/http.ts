@@ -26,7 +26,7 @@ function errorFrom(status: number, text: string): HttpError {
   return new HttpError(status, code, message.slice(0, 300));
 }
 
-export interface GetOptions {
+interface GetOptions {
   token: string;
   timeoutMs?: number;
   headers?: Record<string, string>;

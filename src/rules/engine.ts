@@ -29,7 +29,7 @@ function emptyNode(): SnapshotNode {
   return { id: "node-0", t0: s, t1: s, derived: derive(s, s, 0), extras: { t0: {}, t1: {} }, probes: [] };
 }
 
-export interface Evaluation {
+interface Evaluation {
   workload: Workload;
   findings: Finding[];
   counts: { firing: number; ok: number; insufficient_data: number; total: number };
@@ -101,7 +101,7 @@ export function evaluate(snapshot: Snapshot, overrides: Partial<Thresholds> = {}
       findings.push([...per].sort((a, b) => rank(a) - rank(b))[0]);
     } else if (firing.length) findings.push(...firing);
     else if (per.some((f) => f.status === "insufficient_data")) findings.push({ ...per.find((f) => f.status === "insufficient_data")!, node: undefined });
-    else findings.push({ ...per[0], node: undefined, summary: `${per[0].summary} (same on all ${nodes.length} nodes checked)` });
+    else findings.push({ ...per[0], node: undefined, summary: `${per[0].summary} (${nodes[0].id} shown; ${per[0].status === "ok" ? "ok" : "same status"} on all ${nodes.length} nodes)` });
   }
   const counts = {
     firing: findings.filter((f) => f.status === "firing").length,
