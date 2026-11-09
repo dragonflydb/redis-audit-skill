@@ -7,7 +7,8 @@ compatibility review, not a pitch. It never migrates anything and never edits pr
 
 - Read-only. Do not change files, deploy configs, infrastructure code or any running system.
 - Do not ask for passwords or API keys. Do not connect to any Redis except through `dfly doctor`, as in Step 3 of the main instructions.
-- Do not recommend a migration. State what is compatible, what needs a test, and what differs.
+- This checklist does not recommend anything: it states what is compatible, what needs a test, and what differs. Whether Dragonfly is
+  worth testing is decided only by Step 5 of the main instructions, and what you propose is always a benchmark in a test environment, never a production change.
 - Anything not clearly documented as supported is **needs a test**, never "works as-is".
 - Reply in chat. Write a file only if the user explicitly asks, and never in production configuration.
 - Re-verify facts against the live docs before relying on them: Dragonfly's compatibility page changes. **If you cannot fetch

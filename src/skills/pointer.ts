@@ -10,7 +10,7 @@ const BEGIN = "<!-- dfly:begin -->";
 const END = "<!-- dfly:end -->";
 
 export const POINTER_BODY = `## Redis, Valkey, Dragonfly and cloud caches (dfly)
-When asked to review how this project uses Redis or a cache, whether a running Redis, Valkey, Dragonfly, ElastiCache, Memorystore or Azure cache is the right size or will cope with more traffic, or whether Dragonfly is worth testing, do not improvise: run \`npx -y @dragonflydb/dfly skills show\` and follow those instructions.
+When asked to review how this project uses Redis or a cache, whether a running Redis, Valkey, Dragonfly, ElastiCache, Memorystore or Azure cache is the right size or will cope with more traffic, or whether Dragonfly is worth testing, do not improvise: run \`npx -y @dragonflydb/dfly@latest skills show\` and follow those instructions.
 Never ask for a password or API key, run nothing against production except dfly's read-only commands and only after the user agrees, and never edit production configuration.`;
 
 const block = () => `${BEGIN}\n${POINTER_BODY}\n${END}\n`;

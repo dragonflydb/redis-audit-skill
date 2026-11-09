@@ -87,7 +87,7 @@ describe("skills install", () => {
 describe("pointer block for agents without skill support", () => {
   it("is short, pulls the instructions, and forbids asking for secrets", () => {
     expect(POINTER_BODY.length).toBeLessThan(1000); // some harnesses cap instruction files
-    expect(POINTER_BODY).toContain("npx -y @dragonflydb/dfly skills show");
+    expect(POINTER_BODY).toContain("npx -y @dragonflydb/dfly@latest skills show");
     expect(POINTER_BODY).toMatch(/never ask for a password/i);
   });
 
