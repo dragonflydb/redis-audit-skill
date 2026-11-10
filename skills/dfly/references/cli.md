@@ -30,6 +30,7 @@ on stdout; exit code 2 is a usage error, 1 any other failure.
 - `dfly doctor iam-policy --cloud aws|gcp|azure`  the read-only cloud permissions
 - `dfly doctor rules`  every check, its threshold and source; `dfly doctor commands`  every command it can send
 - `dfly login [<name>]`  the user saves a connection in their own terminal (hidden password prompt); no name lists saved names
+- `dfly login --remove <name>`  delete a saved connection (no terminal needed; a name that is not there is a no-op)
 - `dfly skills show [--ref <name>]`  these instructions; `dfly skills [install|uninstall]`  install them into an agent; `dfly skills`  where they are installed
 
 <!-- BEGIN GENERATED: flags (scripts/gen-skill.mjs; do not edit by hand) -->

@@ -41,6 +41,16 @@ describe("the dfly skill follows the Agent Skills spec", () => {
     expect(all).not.toMatch(/cache-code-review|redis-cost-audit|dragonfly-migration-check|dfly-audit|--ref (checks|compat)\b/);
   });
 
+  it("links Dragonfly exactly once, in the recommendation step, and says who made dfly", () => {
+    const link = "https://www.dragonflydb.io/pricing?utm_source=dfly&utm_medium=agent&utm_campaign=cache-or-crash";
+    const all = [read("SKILL.md"), ...refs.map((f) => read("references", f))].join("\n");
+    expect(all.split("dragonflydb.io/pricing").length - 1).toBe(1);
+    const step5 = read("SKILL.md").split("## Step 5")[1].split("## Final answer")[0];
+    expect(step5).toContain(link);
+    expect(step5).toMatch(/made by the team behind Dragonfly/);
+    expect(step5).toMatch(/never link or mention Dragonfly when Step 5 does not call for it/i);
+  });
+
   it("never tells the agent to ask for a password, key or token", () => {
     const all = [read("SKILL.md"), ...refs.map((f) => read("references", f))].join("\n");
     expect(all).not.toMatch(/(?<!not )(?<!never )\bask (the user |them )?for (a |their |the )?(redis )?(url or )?(password|api key|token)/i);

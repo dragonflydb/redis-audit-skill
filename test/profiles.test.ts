@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildUrl, listProfiles, upsertProfile } from "../src/redis/profiles.js";
+import { buildUrl, listProfiles, removeProfile, upsertProfile } from "../src/redis/profiles.js";
 import { parseRedisUrl } from "../src/redis/url.js";
 
 const file = () => join(mkdtempSync(join(tmpdir(), "dfly-prof-")), "sub", "credentials");
@@ -38,5 +38,33 @@ describe("profiles", () => {
   });
   it("brackets IPv6 hosts", () => {
     expect(buildUrl({ host: "::1", port: 6379, tls: false })).toBe("redis://[::1]:6379");
+  });
+});
+
+describe("removeProfile", () => {
+  it("removes one connection, keeps the others and the file's own permissions, and lists names only", () => {
+    const p = file();
+    upsertProfile(p, "a", "redis://:one@h1:6379");
+    upsertProfile(p, "b", "redis://:two@h2:6379");
+    const r = removeProfile(p, "a");
+    expect(r).toEqual({ removed: true, remaining: ["b"] });
+    const text = readFileSync(p, "utf8");
+    expect(text).not.toContain("one");
+    expect(text).toContain("two");
+    expect(statSync(p).mode & 0o777).toBe(0o600);
+  });
+  it("deletes the file when the last connection goes, so nothing is left behind", () => {
+    const p = file();
+    upsertProfile(p, "only", "redis://:pw@h:6379");
+    expect(removeProfile(p, "only")).toEqual({ removed: true, remaining: [] });
+    expect(existsSync(p)).toBe(false);
+  });
+  it("is a no-op for a name that is not there, and for a missing file", () => {
+    const p = file();
+    expect(removeProfile(p, "x")).toEqual({ removed: false, remaining: [] });
+    upsertProfile(p, "a", "redis://:one@h1:6379");
+    const before = readFileSync(p, "utf8");
+    expect(removeProfile(p, "x")).toEqual({ removed: false, remaining: ["a"] });
+    expect(readFileSync(p, "utf8")).toBe(before);
   });
 });

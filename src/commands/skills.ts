@@ -119,7 +119,7 @@ function uninstallEverywhere(): Record<string, unknown> {
     ...(foreign.length ? { skipped: foreign, note: "skipped folders that dfly did not create" } : {}),
     count: `${removed.length} of ${rows.length} locations had dfly`,
     help: [
-      ...(saved.length ? [`Saved connections stay in ${tilde(defaultDeps.profilePath)}; delete that file to remove them`] : []),
+      ...(saved.length ? [`Saved connections stay in ${tilde(defaultDeps.profilePath)}; remove one with \`dfly login --remove <name>\` (saved: ${saved.join(", ")})`] : []),
       "Run `npm uninstall -g @dragonflydb/dfly` to remove the CLI itself",
     ],
   };

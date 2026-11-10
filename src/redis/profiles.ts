@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Target } from "./url.js";
 
@@ -48,4 +48,36 @@ export function upsertProfile(path: string, name: string, url: string): { replac
   writeFileSync(path, out.join("\n"), { mode: 0o600 });
   chmodSync(path, 0o600);
   return { replaced };
+}
+
+/**
+ * Deletes one [name] section and keeps every other. When no saved connection is left the file itself is deleted, so nothing
+ * is left behind. Removing a name that is not there changes nothing. Returns names only, never a value.
+ */
+export function removeProfile(path: string, name: string): { removed: boolean; remaining: string[] } {
+  if (!existsSync(path)) return { removed: false, remaining: [] };
+  const out: string[] = [];
+  let skipping = false;
+  let removed = false;
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
+    const sec = /^\s*\[(.+)\]\s*$/.exec(line);
+    if (sec) {
+      skipping = sec[1] === name;
+      if (skipping) {
+        removed = true;
+        continue;
+      }
+    }
+    if (!skipping) out.push(line);
+  }
+  const remaining = out.flatMap((l) => /^\s*\[(.+)\]\s*$/.exec(l)?.[1] ?? []);
+  if (!removed) return { removed: false, remaining };
+  if (remaining.length === 0) {
+    rmSync(path);
+    return { removed: true, remaining };
+  }
+  while (out.length && out[out.length - 1].trim() === "") out.pop();
+  writeFileSync(path, `${out.join("\n")}\n`, { mode: 0o600 });
+  chmodSync(path, 0o600);
+  return { removed: true, remaining };
 }
