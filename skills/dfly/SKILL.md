@@ -47,23 +47,36 @@ list: Step 4 connects it to what the instance shows.
 
 ## Step 2: what do they run?
 
-Look first (compose files, Terraform, Helm, Kubernetes manifests, `.env.example`, client config), then ask once, offering your guess:
-**"Do you also want me to check the running instance? Is it self-hosted Redis, Valkey or Dragonfly, ElastiCache, Memorystore, Azure Cache,
-Redis Cloud, or run by another team?"** If they say no, go to Step 4 with the code review only and say the instance was not checked.
+Look first (compose files, Terraform, Helm, Kubernetes manifests, `.env.example`, client config). If they asked whether the instance is struggling, they
+already want it checked: do not ask "do you want me to check?", and go straight to Step 3, whose routes find a connection or a Prometheus on this machine without asking.
+Ask only when every route there has failed, once, offering your guess: **"Is it self-hosted Redis, Valkey or Dragonfly, ElastiCache, Memorystore, Azure Cache,
+Redis Cloud, or run by another team?"** If they only asked for a code review, or say no, go to Step 4 with the code review only and say the instance was not checked.
 
 ## Step 3: collect a snapshot
 
 `dfly doctor` writes a sanitized snapshot (no key names, values, hosts or passwords). Live and script modes read the server twice,
 about 60 seconds apart; `--cloud` reads 14 days of provider metrics instead. Say it takes about a minute. Always pass `--out "${TMPDIR:-/tmp}/dfly-snapshot.json"` so the file does not land in their
-repository. Use the **first** option that applies:
+repository. Try the options in order, and when one fails (unreachable, refused, blocked, a saved profile that points at nothing) go on to the next:
+ask the user only when every route has failed, and then say what you tried. A check that was blocked or refused is "unknown", never "not set": say it was
+not run, and ask for approval or run it as a plainer command. Never test an environment variable yourself (reading `$VAR` is often blocked and chaining is refused): dfly reads `REDIS_URL` and `PROMETHEUS_URL` on its own and
+fails with a plain error when they are not set, so run the dfly command and read the result. When you have both a connection and a Prometheus history, run one command with both
+(`dfly doctor --cloud prometheus ... --profile <name>`, or with `REDIS_URL` exported `--live`), so history and the live server are judged together.
+Use the **first** option that applies:
 
 1. **Managed cache, with the cloud login they already have.** No Redis password and no network path to the cache.
    - ElastiCache: check `aws sts get-caller-identity`, then `dfly doctor --cloud aws --replication-group <id> --region <region> [--aws-profile <p>]`.
      If dfly says the AWS SDK is missing, run the exact `npx -p ...` command it prints.
    - Memorystore: `dfly doctor --cloud gcp --project <p> --location <region> --instance <id>` (after `gcloud auth login`).
    - Azure: `dfly doctor --cloud azure --azure-resource-id <id>` (after `az login`).
-
-   Take the ids from the repo and confirm them; do not ask cold. If they are not logged in, ask them to log in themselves and wait.
+   - Self-hosted or run by a DevOps team, with Prometheus, Mimir or Grafana Cloud already scraping `redis_exporter` or Dragonfly: this gives
+     14 days of history without touching the cache. Find the query URL and the job, in this order, each as its own simple command, and stop at the first hit:
+     the repo (docker-compose, Helm values, `prometheus.yml`, Grafana datasources); `dfly doctor --cloud prometheus` with no URL, which reads `PROMETHEUS_URL` if it is exported and says so if not;
+     the cluster (`kubectl get svc -A` and look for prometheus, mimir or thanos-query; use a port-forward only if the user agrees); then ask the user for the URL.
+     To find the job, query `redis_up` or `dragonfly_uptime_in_seconds` with `curl`, or just run dfly without a selector: it lists the instances.
+     Confirm what you found in one line, then `dfly doctor --cloud prometheus --prometheus-url <url> --prometheus-selector 'job="<job>"'`.
+     If it needs a login, the user puts the token (or `user:password`) in a file and you pass `--prometheus-token-file <file>` (or `--prometheus-basic-file`,
+     plus `--prometheus-tenant <id>` for multi-tenant Mimir); never ask for it in chat. Dragonfly's `/metrics` has no CPU or latency: when you also
+     have a connection (step 2 or 3), add it to the same command (`--profile <name>`) so those are judged from the server itself.
 2. **Something already connected or authenticated here: reuse it.** Check in this order, running each check as its own simple command
    (never chained with `&&`, `;` or `|`, so each can be approved on its own and one refusal does not stop the others):
    - A Redis or Valkey tool (MCP server) already connected to you. Through it run only `INFO ALL`, `SLOWLOG LEN`, `DBSIZE` and
@@ -74,8 +87,8 @@ repository. Use the **first** option that applies:
    - An authenticated `redis-cli` or `valkey-cli` (`which redis-cli valkey-cli`; auth already in `REDISCLI_AUTH`, `VALKEYCLI_AUTH`
      or their own setup): `DFLY_CLI_ARGS="-h <host> -p <port> [--tls]" sh <(dfly doctor script) > bundle.txt`, then
      `dfly doctor --from-file bundle.txt`.
-   - A connection dfly reads by name: `REDIS_URL` already exported (check with `test -n "$REDIS_URL"`, never `echo`), or a saved
-     profile (`dfly login` with no name lists them), then `dfly doctor --profile <name>`.
+   - A connection dfly reads by name: `REDIS_URL` already exported (just run `dfly doctor --live --out ...`: it reads the variable itself and says so if there is none; never `echo` it), or a saved
+     profile (`dfly login` with no name lists them), then `dfly doctor --profile <name>`. A saved profile that is refused is stale: go on to the next route.
 
    Say in one line which one you use.
 3. **Nothing yet: they save it once, in their own terminal.** Say: *"Run `dfly login prod` in a separate terminal
@@ -86,6 +99,11 @@ repository. Use the **first** option that applies:
    Usually that team runs `dfly doctor` and sends back the snapshot.
 5. **Not reachable from here** (private network, bastion): give them `dfly doctor script` to run on a host that can reach it, then
    parse what they send back with `dfly doctor --from-file <file>`.
+
+**Add history whenever it exists.** A live read is one minute of a server that may have just started. After you have a way in by any route above, do the
+Prometheus lookup from option 1 once (repo, then `dfly doctor --cloud prometheus` alone, which reads `PROMETHEUS_URL`, then the cluster) unless you already used it. If you find a Prometheus or Mimir for this cache,
+add it to the same command: `dfly doctor --cloud prometheus --prometheus-url <url> --prometheus-selector 'job="<job>"' --profile <name>` (or `--live` when `REDIS_URL` is
+exported), so the 14-day peaks and the live server are judged together. This lookup is one plain command and is not optional: run `dfly doctor --cloud prometheus` before you report anything about history. Say "no Prometheus found" only after it, and the repo, said so; never say it untried. If you find none, say so in one line and carry on with what you have.
 
 When anyone asks what access this needs, or must ask someone else for it, run `dfly doctor access [--deployment <id>]`. It gives the
 network path, the read-only ACL or IAM role, what is never needed, and how far each path has been tested. Never promise a path its
@@ -98,8 +116,10 @@ Errors print `error:`, `code:` and `help[]`: follow the `help[]` lines and say p
 
 Load `snapshot-report` and follow it to read the snapshot. It also describes the joined report the final answer uses.
 
-- **Struggling now, or about to?** In these terms: near full, evicting, slow, lagging, hot shard, oversized (needs provider history),
-  and what breaks first as traffic grows (`HEADROOM`). Quote the finding id, severity, confidence and the number.
+- **Struggling now, or about to?** In these terms: how much traffic it handles and how close that is to its ceiling (throughput), latency,
+  near full, evicting, slow, lagging, hot shard, oversized (needs provider history), and what breaks first as traffic grows (`HEADROOM`).
+  Quote the finding id, severity, confidence and the number. Say where a throughput or latency figure came from: one sample of the server,
+  or the provider's history (and then it is time inside the cache, not what clients see).
 - **Connect each instance finding to the code from Step 1**, using the pairs in `snapshot-report` (Joined report).
 - Say what did **not** fire, so they know what is fine.
 - Respect each finding's `confidence` and any `young_instance` caveat. A guess is never a fact.

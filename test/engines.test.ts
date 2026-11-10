@@ -260,3 +260,47 @@ describe("a command that times out cannot answer the next one", () => {
     await new Promise((r) => server.close(r));
   });
 });
+
+describe("throughput and mean server time are judged for self-hosted servers too (real captures)", () => {
+  it.each(["redis", "valkey", "dragonfly"])("%s: ops/s, the read/write split and mean time per command come from the same sample", (engine) => {
+    const snap = snapshotOf(engine);
+    const t = finding(snap, "THROUGHPUT");
+    expect(t.status).toBe("ok");
+    expect(t.summary).toMatch(/^[\d,]+ ops\/s in the sample/);
+    expect(Number(t.evidence?.ops_per_sec)).toBeGreaterThan(50_000);
+    const l = finding(snap, "LAT-MEAN");
+    expect(l.status).toBe("ok");
+    expect(l.summary).toMatch(/^commands took [\d.]+ us on average inside the server/);
+    expect(l.caveat).toMatch(/not a p99/);
+  });
+
+  it("when the command thread is saturated the summary says that rate is about the most the instance does", () => {
+    const t = finding(snapshotOf("redis"), "THROUGHPUT");
+    expect(snapshotOf("redis").nodes[0].derived.cpu_main_pct).toBeGreaterThan(90);
+    expect(t.summary).toMatch(/the command thread is saturated at this rate/);
+  });
+
+  it("Dragonfly says 'threads', because it has no single command thread", () => {
+    const snap = snapshotOf("dragonfly");
+    snap.nodes[0].derived.cpu_all_threads_pct = 95;
+    expect(finding(snap, "THROUGHPUT").summary).toMatch(/the command threads are saturated/);
+  });
+
+  it("a slow mean fires, and dfly's own reads never count", () => {
+    const snap = snapshotOf("redis");
+    const cw = snap.nodes[0].derived.command_window;
+    for (const k of Object.keys(cw)) delete cw[k];
+    cw.get = { calls: 1000, usec_per_call: 2500 };
+    cw.info = { calls: 5, usec_per_call: 90_000 };
+    const l = finding(snap, "LAT-MEAN");
+    expect(l.status).toBe("firing");
+    expect(l.summary).toMatch(/2\.5 ms on average/);
+  });
+
+  it("a single offline read cannot judge either (no window), and says so", () => {
+    const snap = snapshotOf("redis");
+    snap.nodes[0].derived.single_sample = true;
+    expect(finding(snap, "THROUGHPUT").status).toBe("insufficient_data");
+    expect(finding(snap, "LAT-MEAN").status).toBe("insufficient_data");
+  });
+});

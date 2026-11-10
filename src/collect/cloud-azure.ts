@@ -181,6 +181,17 @@ export async function collectAzure(opts: AzureOptions): Promise<{ data: CloudDat
   } catch (e) {
     azError(e);
   }
+  // Throughput and latency go in a second call: if Azure rejects a name for this product, the checks above are unaffected.
+  // Names: learn.microsoft.com/en-us/azure/azure-monitor/reference/supported-metrics/microsoft-cache-redis-metrics (and ...-redisenterprise-metrics).
+  try {
+    // clustered Azure Cache for Redis documents only the all-prefixed per-shard names, and cacheLatency has no such variant, so it is skipped there
+    const extraNames = [`${P}operationsPerSecond`, `${P}getcommands`, `${P}setcommands`, ...(clustered ? [] : ["cacheLatency"])];
+    const extra = await fetchWindowed(arm, tok.token, id, extraNames, start, end, clustered ? "ShardId eq '*'" : undefined);
+    mv = [...mv, ...extra];
+    if (clustered) notes.push("latency is not read for a clustered cache: Azure documents cacheLatency without a per-shard variant");
+  } catch {
+    notes.push("throughput and latency metrics could not be read for this cache; the checks that need them are skipped");
+  }
   const byName = new Map(mv.map((m) => [m.name?.value ?? "", m]));
   const bad = mv.filter((m) => m.errorCode && m.errorCode !== "Success").length;
   if (bad) notes.push(`${bad} metric(s) returned an error code and are left out`);
@@ -219,6 +230,22 @@ export async function collectAzure(opts: AzureOptions): Promise<{ data: CloudDat
       if (avg.length) metrics.Evictions = aggregate([{ stat: "Sum", values: avg.map((v) => v * 3600) }, { stat: "Maximum", values: avg }]);
     }
     take(["CurrConnections"], "connectedclients", [["maximum", "Maximum"], ["average", "Average"]]);
+    // throughput: operationsPerSecond is already a rate (its maximum over an hour is the busiest minute). Get/set commands are a Total per
+    // hour on Azure Cache for Redis and a per-second Average on Azure Managed Redis.
+    take(["OpsPerSec"], "operationsPerSecond", [["maximum", "Maximum"], ["average", "Average"]]);
+    for (const [name, to] of [["getcommands", "ReadOpsPerSec"], ["setcommands", "WriteOpsPerSec"]] as const) {
+      const d = series(name);
+      const avg = isCache ? vals(d, "total").map((v) => v / 3600) : vals(d, "average");
+      if (avg.length) metrics[to] = aggregate([{ stat: "Average", values: [avg.reduce((a, b) => a + b, 0) / avg.length] }, { stat: "Maximum", values: [Math.max(...avg)] }]);
+    }
+    // latency: cacheLatency is average proxy/internode latency in microseconds (preview on Azure Cache for Redis); it exists only when there is traffic
+    const lat = byName.get("cacheLatency")?.timeseries?.[0]?.data ?? [];
+    if (vals(lat, "average").length) metrics.LatencyUs = aggregate([{ stat: "Average", values: vals(lat, "average") }, { stat: "Maximum", values: vals(lat, "maximum").length ? vals(lat, "maximum") : vals(lat, "average") }]);
+    // network: cacheRead is data read from the cache (outbound), cacheWrite inbound, in bytes per second
+    for (const [name, to] of [["cacheRead", "NetOutBytesPerSec"], ["cacheWrite", "NetInBytesPerSec"]] as const) {
+      const d = series(name);
+      if (vals(d, "maximum").length) metrics[to] = aggregate([{ stat: "Maximum", values: vals(d, "maximum") }, { stat: "Average", values: vals(d, "average").length ? vals(d, "average") : vals(d, "maximum") }]);
+    }
     // hit rate per hour = hits / (hits + misses)
     const h = series("cachehits");
     const m = series("cachemisses");

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { CollectError } from "./live.js";
 
-import { aggregate, type CloudData, type CloudNode } from "./cloud-types.js";
+import { aggregate, alias, ratePerSecond, type CloudData, type CloudNode } from "./cloud-types.js";
 
 interface NodeTypeInfo {
   maxmemory: number;
@@ -41,6 +41,15 @@ const METRICS: { name: string; stats: ("Maximum" | "Average" | "Sum" | "Minimum"
   { name: "NetworkBaselineUsageInPercentage", stats: ["Maximum"] },
   { name: "NetworkBaselineUsageOutPercentage", stats: ["Maximum"] },
   { name: "CPUCreditBalance", stats: ["Minimum", "Maximum"] },
+  // throughput, latency, network: one sample per node per minute (docs.aws.amazon.com .../CacheMetrics.Redis.html and .../CacheMetrics.HostLevel.html)
+  { name: "ProcessedCommands", stats: ["Sum", "Maximum"] },
+  { name: "GetTypeCmds", stats: ["Sum", "Maximum"] },
+  { name: "SetTypeCmds", stats: ["Sum", "Maximum"] },
+  { name: "SuccessfulReadRequestLatency", stats: ["Average", "Maximum"] },
+  { name: "SuccessfulWriteRequestLatency", stats: ["Average", "Maximum"] },
+  { name: "NetworkBytesIn", stats: ["Sum", "Maximum"] },
+  { name: "NetworkBytesOut", stats: ["Sum", "Maximum"] },
+  { name: "RejectedConnections", stats: ["Sum", "Maximum"] },
 ];
 
 const SDK_PACKAGES = ["@aws-sdk/client-elasticache", "@aws-sdk/client-cloudwatch", "@aws-sdk/credential-providers"];
@@ -244,6 +253,20 @@ export async function collectAws(opts: AwsOptions): Promise<{ data: CloudData; i
     for (const [key, series] of grouped) {
       const [ni, metric] = key.split("|");
       nodes[Number(ni)].metrics[metric] = aggregate(series);
+    }
+    // Provider-neutral rates and latency. ElastiCache counts are per 60 s sample (the docs do not say "delta": that is assumed, and said so in the checks).
+    for (const n of nodes) {
+      const m = n.metrics;
+      const set = (to: string, v: ReturnType<typeof ratePerSecond>) => {
+        if (v) m[to] = v;
+      };
+      set("OpsPerSec", ratePerSecond(m.ProcessedCommands));
+      set("ReadOpsPerSec", ratePerSecond(m.GetTypeCmds));
+      set("WriteOpsPerSec", ratePerSecond(m.SetTypeCmds));
+      set("NetInBytesPerSec", ratePerSecond(m.NetworkBytesIn));
+      set("NetOutBytesPerSec", ratePerSecond(m.NetworkBytesOut));
+      alias(m, "SuccessfulReadRequestLatency", "ReadLatencyUs");
+      alias(m, "SuccessfulWriteRequestLatency", "WriteLatencyUs");
     }
     const historyDays = Number.isFinite(earliest) ? Math.min(opts.days, Math.max(0, (end.getTime() - earliest) / 86400_000)) : 0;
     if (historyDays === 0) notes.push("CloudWatch returned no datapoints for these nodes in the window (wrong id/region, or metrics not yet published)");

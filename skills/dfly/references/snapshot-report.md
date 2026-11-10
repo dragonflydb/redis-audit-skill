@@ -40,10 +40,11 @@ Map the common questions to rule ids (anything else that fires is reported as gi
 |---|---|
 | Is it oversized? | `OVERSIZED` (and `HEADROOM` for current margins) |
 | Is it evicting or nearly full? | `MEM-EVICTING`, `MEM-NEAR-MAX`, `MEM-OOM-WRITES`, `POLICY-MISMATCH`, `TTL-COVERAGE`; with history: `CLOUD-MEM`, `CLOUD-EVICTIONS`, `CLOUD-SWAP` |
-| Is latency high? | `LAT-COMMANDS`, `LAT-SLOWLOG`, `LAT-FORK`, `CPU-MAIN`, `CONN-CHURN`; with history: `CLOUD-CPU`, `NET-THROTTLE`, `BURST-CREDITS` |
+| How much traffic, and is it near the ceiling? | `THROUGHPUT` (ops/s, read/write split, network; says when the command thread is saturated), `CPU-MAIN`; with history: `CLOUD-THROUGHPUT` (peak and average ops/s, an implied ceiling when engine CPU is known), `CLOUD-CPU` |
+| Is latency high? | `LAT-COMMANDS` (O(N) commands, p99 against `--slo-ms` when the server offers a histogram), `LAT-MEAN` (mean server time per command), `LAT-SLOWLOG`, `LAT-FORK`, `CPU-MAIN`, `CONN-CHURN`; with history: `CLOUD-LATENCY` (provider-reported request latency, or engine time per command), `CLOUD-CPU`, `NET-THROTTLE`, `BURST-CREDITS` |
 | Replication trouble? | `REPL-LAG`; with history: `CLOUD-REPL-LAG` |
 | Uneven load across shards? | `CLUSTER-SKEW` (needs `--all-nodes`); with provider history: `CLOUD-SKEW` |
-| Connection or network ceiling? | `CONN-NEAR-MAX`, `CLOUD-CONN`, `NET-THROTTLE`, and the `network` margin in `HEADROOM` |
+| Connection or network ceiling? | `CONN-NEAR-MAX`, `CLOUD-CONN` (also reports rejected connections), `NET-THROTTLE`, and the `network` margin in `HEADROOM` |
 
 ## Report
 
@@ -77,6 +78,8 @@ Otherwise: say nothing needs doing.>
 ```
 
 ### Honest wording for the common conclusions
+
+- **Throughput and latency.** Say which source each number came from. `THROUGHPUT` and `LAT-MEAN` are one sample window of the server's own statistics; `CLOUD-THROUGHPUT` and `CLOUD-LATENCY` are the busiest minute over the provider's history, and a hosted service's latency is time inside the cache as the provider measures it, not what a client sees. Google Memorystore publishes no latency at all, so its `CLOUD-LATENCY` is engine time per command (CPU time per call). None of these is a p99; say so. Mean engine time can look fine on a saturated server because the wait is queueing, which these numbers leave out. The "implied ceiling" in `CLOUD-THROUGHPUT` is a rough pointer for a load test, never a measurement.
 
 - **Oversized.** With `history_window` confidence (cloud mode) `OVERSIZED` means memory, engine CPU and network peaks all
   stayed low for 14 days and no evictions or throttling occurred; its evidence names a smaller node type and the peak it

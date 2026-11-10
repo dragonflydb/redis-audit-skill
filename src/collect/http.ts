@@ -17,9 +17,12 @@ function errorFrom(status: number, text: string): HttpError {
   let code = String(status);
   let message = "";
   try {
-    const j = JSON.parse(text) as { error?: { code?: string | number; status?: string; message?: string } };
-    code = (typeof j.error?.code === "string" ? j.error.code : j.error?.status) ?? code;
-    message = j.error?.message ?? "";
+    const j = JSON.parse(text) as { error?: string | { code?: string | number; status?: string; message?: string } };
+    if (typeof j.error === "string") message = j.error; // Prometheus: {"status":"error","errorType":"bad_data","error":"..."}
+    else {
+      code = (typeof j.error?.code === "string" ? j.error.code : j.error?.status) ?? code;
+      message = j.error?.message ?? "";
+    }
   } catch {
     /* not JSON */
   }

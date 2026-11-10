@@ -69,7 +69,10 @@ describe("Memorystore for Redis (instance)", () => {
     const mon = fake!.requests.filter((r) => r.startsWith("monitoring"));
     expect(mon.length).toBeGreaterThan(10);
     for (const r of mon) {
-      expect(r).toContain("aggregation.alignmentPeriod=3600s");
+      // hourly buckets for gauges and totals; minute buckets, added across series, for the per-command counters behind throughput
+      const minute = /commands%2F(calls|total_time)|commandstats|total_net_/.test(r);
+      expect(r).toContain(minute ? "aggregation.alignmentPeriod=60s" : "aggregation.alignmentPeriod=3600s");
+      if (minute) expect(r).toContain("aggregation.crossSeriesReducer=REDUCE_SUM");
       expect(r).toContain("view=FULL");
       expect(r).toContain("pageSize=100000");
     }
@@ -212,5 +215,53 @@ describe("gcp through the real CLI", () => {
   it("missing flags -> a usage error", async () => {
     const stdout = await new Promise<string>((resolve) => execFile("node", [bin, "doctor", "--cloud", "gcp"], (_e, so) => resolve(so)));
     expect(stdout).toContain("--project, --location and --instance");
+  });
+});
+
+describe("throughput, network and engine time per command (all three Memorystore products)", () => {
+  it.each([["my-redis"], ["my-cluster"], ["my-valkey"]])("%s: peak and average ops/s, summed across commands, and mean engine time per call", async (id) => {
+    const { data } = await run({ profile: "pressured" }, id);
+    const m = data.nodes[0].metrics;
+    expect(m.OpsPerSec.max).toBeGreaterThan(80_000);
+    expect(m.OpsPerSec.max).toBeLessThanOrEqual(90_000);
+    expect(m.OpsPerSec.avg).toBeGreaterThan(55_000);
+    expect(m.OpsPerSec.avg).toBeLessThan(75_000);
+    expect(m.CmdUsPerCall.avg).toBeCloseTo(110, 0);
+    expect(m.CmdUsPerCall.max).toBeCloseTo(110, 0);
+  });
+
+  it("cluster and Valkey also read network bytes per second; standalone Redis does not (its traffic metric has a direction label)", async () => {
+    const cluster = (await run({ profile: "pressured" }, "my-cluster")).data.nodes[0].metrics;
+    expect(cluster.NetInBytesPerSec.avg).toBeGreaterThan(8_000_000);
+    expect(cluster.NetOutBytesPerSec.avg).toBeCloseTo(cluster.NetInBytesPerSec.avg! * 4, -4);
+    await fake!.close();
+    const redis = (await run({ profile: "pressured" }, "my-redis")).data.nodes[0].metrics;
+    expect(redis.NetInBytesPerSec).toBeUndefined();
+  });
+
+  it("CLOUD-THROUGHPUT reports the rates and says the engine-time figure is not client latency", async () => {
+    const { data } = await run({ profile: "pressured" }, "my-valkey");
+    const s = analyse(data);
+    expect(f(s, "CLOUD-THROUGHPUT").status).toBe("ok");
+    expect(f(s, "CLOUD-THROUGHPUT").summary).toMatch(/^peak [\d,]+ ops\/s \(average [\d,]+\) over/);
+    const lat = f(s, "CLOUD-LATENCY");
+    expect(lat.status).toBe("ok");
+    expect(lat.summary).toMatch(/^engine time per command peaked at/);
+    expect(lat.caveat).toMatch(/not latency seen by clients/);
+  });
+
+  it("CLOUD-LATENCY fires when your objective is breached", async () => {
+    const { data } = await run({ profile: "pressured" }, "my-valkey");
+    const s = buildCloudSnapshot(data);
+    const lat = evaluate(s, { slo_ms: 0.05 }).findings.find((x) => x.rule === "CLOUD-LATENCY")!;
+    expect(lat.status).toBe("firing");
+    expect(lat.severity).toBe("high");
+    expect(lat.summary).toMatch(/your 0.05 ms objective/);
+  });
+
+  it("the HEADROOM load plan uses the provider's busiest minute as its baseline", async () => {
+    const { data } = await run({ profile: "pressured" }, "my-redis");
+    const h = f(analyse(data), "HEADROOM");
+    expect((h.plan ?? []).join(" ")).toMatch(/the busiest minute in the provider history is about \d+ ops\/s/);
   });
 });

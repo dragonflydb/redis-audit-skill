@@ -13,7 +13,7 @@ import { classifyWorkload } from "./workload.js";
 /** Rules that compare two reads. With one read they must say so instead of reporting "nothing happened". */
 const NEEDS_TWO_READS = new Set([
   "MEM-EVICTING", "MEM-OOM-WRITES", "CPU-MAIN", "CONN-CHURN", "LAT-COMMANDS", "LAT-SLOWLOG",
-  "EXPIRE-BACKLOG", "CROSSSLOT", "LUA-RISK", "LAT-FORK", "CACHE-HIT-RATE",
+  "EXPIRE-BACKLOG", "CROSSSLOT", "LUA-RISK", "LAT-FORK", "CACHE-HIT-RATE", "THROUGHPUT", "LAT-MEAN",
 ]);
 
 /** Findings about the key mix or hit rate can reflect a fresh start rather than steady state. */

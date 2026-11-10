@@ -88,7 +88,7 @@ export interface Rule {
   /** "cluster" rules compare nodes and run once; the default runs once per node. */
   scope?: "cluster" | "cloud";
   /** for cloud rules: only run for these providers (e.g. AWS network allowances do not exist on GCP or Azure) */
-  providers?: ("aws" | "gcp" | "azure")[];
+  providers?: ("aws" | "gcp" | "azure" | "prometheus")[];
   /** for cloud rules: finer filter, e.g. only for one product of a provider */
   applies?: (cloud: import("../collect/cloud-types.js").CloudData) => boolean;
   title: string;

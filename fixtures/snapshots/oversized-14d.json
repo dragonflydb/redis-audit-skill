@@ -397,6 +397,41 @@
       "evidence": {}
     },
     {
+      "rule": "THROUGHPUT",
+      "basis": "sourced",
+      "sources": [
+        "https://redis.io/docs/latest/commands/info/",
+        "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.WhichShouldIMonitor.html"
+      ],
+      "status": "ok",
+      "confidence": "confirmed_now",
+      "summary": "500 ops/s in the sample (1,600 reads and 400 writes per second)",
+      "evidence": {
+        "ops_per_sec": 500,
+        "reads_per_sec": 1600,
+        "writes_per_sec": 400,
+        "cpu_pct": 3
+      },
+      "caveat": "one sample window: a busier moment than this one may exist. Reads and writes cover common commands only (EVAL, MULTI and others count as neither)"
+    },
+    {
+      "rule": "LAT-MEAN",
+      "basis": "heuristic",
+      "sources": [
+        "https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/",
+        "https://redis.io/docs/latest/commands/info/"
+      ],
+      "status": "ok",
+      "confidence": "confirmed_now",
+      "summary": "commands took 8 us on average inside the server (most time: GET 80%, SET 20%)",
+      "evidence": {
+        "mean_us_per_command": 8,
+        "commands": 120000,
+        "most_time": "GET 80%, SET 20%"
+      },
+      "caveat": "this is the server's own execution time per command, from INFO command statistics. It leaves out network time and queueing, so a saturated server can look fast here while its clients wait; it is not a p99. Per-command p99 comes from LATENCY HISTOGRAM when the server offers it"
+    },
+    {
       "rule": "LAT-SLOWLOG",
       "basis": "sourced",
       "sources": [

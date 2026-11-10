@@ -15,6 +15,7 @@ import { AWS_READ_POLICY, collectAws } from "../collect/cloud-aws.js";
 import type { CloudData } from "../collect/cloud-types.js";
 import { collectGcp, GCP_PERMISSIONS, type GcpProduct } from "../collect/cloud-gcp.js";
 import { AZURE_PERMISSIONS, collectAzure } from "../collect/cloud-azure.js";
+import { collectPrometheus } from "../collect/cloud-prometheus.js";
 import { distinctive, genericLeaks, portHit, redactCheck } from "../snapshot/redact-check.js";
 import { compact } from "../output/compact.js";
 import { flagHelp, parseFlags, wantsHelp, type FlagSpecs } from "../output/flags.js";
@@ -27,7 +28,12 @@ export const DOCTOR_FLAGS: FlagSpecs = {
   "aws-iam": { type: "boolean", desc: "ElastiCache IAM auth: use a short-lived token as the password (needs TLS, --aws-cache-name and --user)" },
   "aws-cache-name": { type: "string", desc: "replication group id or serverless cache name, for --aws-iam (case does not matter)" },
   serverless: { type: "boolean", desc: "with --aws-iam: the cache is ElastiCache Serverless" },
-  cloud: { type: "string", desc: "aws | gcp | azure: read configuration and 14 days of metrics from the provider with your own credentials (no Redis password needed)" },
+  cloud: { type: "string", desc: "aws | gcp | azure | prometheus: read configuration and 14 days of metrics from the provider (or from a Prometheus/Mimir that scrapes the server) with your own credentials; no Redis password needed" },
+  "prometheus-url": { type: "string", desc: "with --cloud prometheus: base URL of the query API (Prometheus, Mimir, Thanos, VictoriaMetrics, Grafana Cloud), without credentials; PROMETHEUS_URL is used when it is not given" },
+  "prometheus-selector": { type: "string", desc: "label matchers that pick the one cache, e.g. job=\"redis-orders\" (required when several caches report to the same Prometheus)" },
+  "prometheus-token-file": { type: "string", desc: "file holding a bearer token for the query API (or set DFLY_PROMETHEUS_TOKEN)" },
+  "prometheus-basic-file": { type: "string", desc: "file holding user:password for HTTP basic auth to the query API" },
+  "prometheus-tenant": { type: "string", desc: "tenant id sent as X-Scope-OrgID (multi-tenant Mimir and Cortex)" },
   project: { type: "string", desc: "GCP project id (with --cloud gcp)" },
   location: { type: "string", desc: "GCP region, e.g. us-central1 (with --cloud gcp)" },
   instance: { type: "string", desc: "Memorystore instance or cluster id (with --cloud gcp)" },
@@ -81,6 +87,7 @@ usage:
   dfly doctor --cloud gcp --project <p> --location <region> --instance <id>        Memorystore (Redis, Redis Cluster, Valkey)
   dfly doctor --cloud azure --azure-resource-id <arm id>                          Azure Cache for Redis / Azure Managed Redis
   dfly doctor access [--deployment <id>]  what access dfly needs for self-hosted, Dragonfly, ElastiCache, Memorystore, Azure, Redis Cloud or an SRE-run cache
+  dfly doctor --cloud prometheus --prometheus-url <url> --prometheus-selector 'job="redis"'   history from your Prometheus/Mimir (self-hosted, DevOps-managed)
   dfly doctor iam-policy --cloud aws|gcp|azure   print the read-only permissions each mode needs
   dfly doctor --from-file <file>           parse a file made on a host that can reach Redis (no network from dfly)
   dfly doctor script                       print the read-only shell script that makes that file
@@ -364,8 +371,8 @@ async function doctorInner(args: string[]): Promise<Record<string, unknown>> {
     let iamSecrets: string[] = [];
     let cloudIds: string[] = [];
     const cloudFlag = flags.cloud as string | undefined;
-    if (cloudFlag !== undefined && cloudFlag !== "aws" && cloudFlag !== "gcp" && cloudFlag !== "azure") {
-      throw new AxiError(`--cloud ${cloudFlag} is not supported`, "VALIDATION_ERROR", ["supported: --cloud aws | gcp | azure"]);
+    if (cloudFlag !== undefined && cloudFlag !== "aws" && cloudFlag !== "gcp" && cloudFlag !== "azure" && cloudFlag !== "prometheus") {
+      throw new AxiError(`--cloud ${cloudFlag} is not supported`, "VALIDATION_ERROR", ["supported: --cloud aws | gcp | azure | prometheus"]);
     }
     const days = (flags.days as number | undefined) ?? 14;
     if (days < 1 || days > 60) throw new AxiError("--days must be between 1 and 60", "VALIDATION_ERROR", ["dfly doctor --cloud <aws|gcp|azure> ... --days 14"]);
@@ -396,6 +403,20 @@ async function doctorInner(args: string[]): Promise<Record<string, unknown>> {
       const gp = flags["gcp-product"] as string | undefined;
       if (gp !== undefined && !["redis", "redis-cluster", "valkey"].includes(gp)) throw new AxiError("--gcp-product must be redis, redis-cluster or valkey", "VALIDATION_ERROR");
       const got = await collectGcp({ project, location, instance, product: (gp as GcpProduct | undefined) ?? "auto", days, log: (l) => process.stderr.write(`${l}\n`) });
+      cloudData = got.data;
+      cloudIds = got.identifiers;
+    } else if (cloudFlag === "prometheus") {
+      const url = (flags["prometheus-url"] as string | undefined) ?? process.env.PROMETHEUS_URL;
+      if (!url) throw new AxiError("--cloud prometheus needs --prometheus-url (or PROMETHEUS_URL in the environment)", "VALIDATION_ERROR", ["dfly doctor --cloud prometheus --prometheus-url https://prometheus.internal:9090 --prometheus-selector 'job=\"redis\"'"]);
+      const got = await collectPrometheus({
+        url,
+        selector: flags["prometheus-selector"] as string | undefined,
+        tokenFile: flags["prometheus-token-file"] as string | undefined,
+        basicFile: flags["prometheus-basic-file"] as string | undefined,
+        tenant: flags["prometheus-tenant"] as string | undefined,
+        days,
+        log: (l) => process.stderr.write(`${l}\n`),
+      });
       cloudData = got.data;
       cloudIds = got.identifiers;
     } else if (cloudFlag === "azure") {

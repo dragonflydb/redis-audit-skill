@@ -39,7 +39,12 @@ on stdout; exit code 2 is a usage error, 1 any other failure.
 - `--aws-iam`  ElastiCache IAM auth: use a short-lived token as the password (needs TLS, --aws-cache-name and --user)
 - `--aws-cache-name <string>`  replication group id or serverless cache name, for --aws-iam (case does not matter)
 - `--serverless`  with --aws-iam: the cache is ElastiCache Serverless
-- `--cloud <string>`  aws | gcp | azure: read configuration and 14 days of metrics from the provider with your own credentials (no Redis password needed)
+- `--cloud <string>`  aws | gcp | azure | prometheus: read configuration and 14 days of metrics from the provider (or from a Prometheus/Mimir that scrapes the server) with your own credentials; no Redis password needed
+- `--prometheus-url <string>`  with --cloud prometheus: base URL of the query API (Prometheus, Mimir, Thanos, VictoriaMetrics, Grafana Cloud), without credentials; PROMETHEUS_URL is used when it is not given
+- `--prometheus-selector <string>`  label matchers that pick the one cache, e.g. job="redis-orders" (required when several caches report to the same Prometheus)
+- `--prometheus-token-file <string>`  file holding a bearer token for the query API (or set DFLY_PROMETHEUS_TOKEN)
+- `--prometheus-basic-file <string>`  file holding user:password for HTTP basic auth to the query API
+- `--prometheus-tenant <string>`  tenant id sent as X-Scope-OrgID (multi-tenant Mimir and Cortex)
 - `--project <string>`  GCP project id (with --cloud gcp)
 - `--location <string>`  GCP region, e.g. us-central1 (with --cloud gcp)
 - `--instance <string>`  Memorystore instance or cluster id (with --cloud gcp)

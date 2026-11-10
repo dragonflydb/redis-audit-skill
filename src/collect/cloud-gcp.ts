@@ -104,10 +104,36 @@ const VALKEY_SPECS: Atomic[] = [
   A(`${MS}instance/replication/maximum_ack_lag`, "ALIGN_MAX", "Maximum", "ReplicationLag"),
 ];
 
-const PRODUCTS: Record<GcpProduct, { specs: Atomic[]; resourceType: string; idLabel: string; locLabel: string; hostKey: "redis" | "memorystore"; path: string }> = {
-  redis: { specs: REDIS_SPECS, resourceType: "redis_instance", idLabel: "instance_id", locLabel: "region", hostKey: "redis", path: "instances" },
-  "redis-cluster": { specs: CLUSTER_SPECS, resourceType: "redis.googleapis.com/Cluster", idLabel: "cluster_id", locLabel: "location", hostKey: "redis", path: "clusters" },
-  valkey: { specs: VALKEY_SPECS, resourceType: "memorystore.googleapis.com/Instance", idLabel: "instance_id", locLabel: "location", hostKey: "memorystore", path: "instances" },
+/**
+ * Counters that become per-second rates and engine time per command. They are DELTA metrics sampled every 60 s, labelled per command,
+ * so each is queried at 60 s and added across series. Google publishes no client-observed latency metric for any Memorystore product:
+ * engine time per call is total microseconds / total calls (docs.cloud.google.com/monitoring/api/metrics_gcp_p_z and _i_o).
+ * Standalone Redis has a `direction` label on traffic rather than separate in/out metrics, so its network rates are not read.
+ */
+interface RateMetrics {
+  calls: string;
+  usec: string;
+  netIn?: string;
+  netOut?: string;
+}
+const REDIS_RATES: RateMetrics = { calls: `${REDIS}commands/calls`, usec: `${REDIS}commands/total_time` };
+const CLUSTER_RATES: RateMetrics = {
+  calls: `${REDIS}cluster/commandstats/total_calls_count`,
+  usec: `${REDIS}cluster/commandstats/total_usec_count`,
+  netIn: `${REDIS}cluster/stats/total_net_input_bytes_count`,
+  netOut: `${REDIS}cluster/stats/total_net_output_bytes_count`,
+};
+const VALKEY_RATES: RateMetrics = {
+  calls: `${MS}instance/commandstats/total_calls_count`,
+  usec: `${MS}instance/commandstats/total_usec_count`,
+  netIn: `${MS}instance/stats/total_net_input_bytes_count`,
+  netOut: `${MS}instance/stats/total_net_output_bytes_count`,
+};
+
+const PRODUCTS: Record<GcpProduct, { specs: Atomic[]; rates: RateMetrics; resourceType: string; idLabel: string; locLabel: string; hostKey: "redis" | "memorystore"; path: string }> = {
+  redis: { specs: REDIS_SPECS, rates: REDIS_RATES, resourceType: "redis_instance", idLabel: "instance_id", locLabel: "region", hostKey: "redis", path: "instances" },
+  "redis-cluster": { specs: CLUSTER_SPECS, rates: CLUSTER_RATES, resourceType: "redis.googleapis.com/Cluster", idLabel: "cluster_id", locLabel: "location", hostKey: "redis", path: "clusters" },
+  valkey: { specs: VALKEY_SPECS, rates: VALKEY_RATES, resourceType: "memorystore.googleapis.com/Instance", idLabel: "instance_id", locLabel: "location", hostKey: "memorystore", path: "instances" },
 };
 
 function gcpError(e: unknown): never {
@@ -127,6 +153,13 @@ function gcpError(e: unknown): never {
 const q = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
 /** Cloud Monitoring `timeSeries.list` for one metric. Follows nextPageToken. Returns all point values and the earliest point time. */
+interface SeriesOptions {
+  /** alignment period in seconds (default one hour) */
+  period?: number;
+  /** add the series together (for example every command's call count, or both directions of traffic) */
+  sumAcrossSeries?: boolean;
+}
+
 async function listSeries(
   base: string,
   token: string,
@@ -135,8 +168,10 @@ async function listSeries(
   aligner: string,
   start: Date,
   end: Date,
-): Promise<{ values: number[]; earliest: number; series: number }> {
+  opts: SeriesOptions = {},
+): Promise<{ values: number[]; earliest: number; series: number; points: { t: number; v: number }[] }> {
   const values: number[] = [];
+  const points: { t: number; v: number }[] = [];
   let earliest = Infinity;
   let series = 0;
   let pageToken: string | undefined;
@@ -145,11 +180,12 @@ async function listSeries(
       filter,
       "interval.startTime": start.toISOString(),
       "interval.endTime": end.toISOString(),
-      "aggregation.alignmentPeriod": "3600s",
+      "aggregation.alignmentPeriod": `${opts.period ?? 3600}s`,
       "aggregation.perSeriesAligner": aligner,
       view: "FULL",
       pageSize: "100000",
     });
+    if (opts.sumAcrossSeries) p.set("aggregation.crossSeriesReducer", "REDUCE_SUM");
     if (pageToken) p.set("pageToken", pageToken);
     const r = (await getJson(`${base}/v3/projects/${encodeURIComponent(project)}/timeSeries?${p}`, { token })) as {
       timeSeries?: { points?: { interval?: { endTime?: string }; value?: { doubleValue?: number; int64Value?: string } }[] }[];
@@ -162,12 +198,15 @@ async function listSeries(
         if (raw === undefined || !Number.isFinite(raw)) continue;
         values.push(raw);
         const t = Date.parse(pt.interval?.endTime ?? "");
-        if (Number.isFinite(t)) earliest = Math.min(earliest, t);
+        if (Number.isFinite(t)) {
+          earliest = Math.min(earliest, t);
+          points.push({ t, v: raw });
+        }
       }
     }
     pageToken = r.nextPageToken || undefined;
   } while (pageToken);
-  return { values, earliest, series };
+  return { values, earliest, series, points };
 }
 
 const REDIS_VERSION: Record<string, string> = { REDIS_3_2: "3.2", REDIS_4_0: "4.0", REDIS_5_0: "5.0", REDIS_6_X: "6.x", REDIS_7_0: "7.0", REDIS_7_2: "7.2" };
@@ -272,11 +311,61 @@ export async function collectGcp(opts: GcpOptions): Promise<{ data: CloudData; i
       failures++;
     }
   }
-  if (denied > 0 && grouped.size === 0) gcpError(new HttpError(403, "PERMISSION_DENIED", ""));
-  if (failures > 0) notes.push(`${failures} metric quer${failures === 1 ? "y was" : "ies were"} rejected or unavailable and are left out`);
-
   const metrics: CloudNodeMetrics = {};
   for (const [c, series] of grouped) metrics[c] = aggregate(series);
+
+  // throughput, network and engine time per command, from minute-level counters added across commands
+  const rateEarliest: number[] = [];
+  const rateRead = async (metric: string): Promise<{ t: number; v: number }[] | undefined> => {
+    const mk = (withRole: boolean) => `metric.type = ${q(metric)} AND ${resFilter}${withRole ? ' AND metric.labels.role = "primary"' : ""}`;
+    try {
+      let r = await listSeries(base, tok.token, opts.project, mk(true), "ALIGN_SUM", start, end, { period: 60, sumAcrossSeries: true });
+      if (r.series === 0) r = await listSeries(base, tok.token, opts.project, mk(false), "ALIGN_SUM", start, end, { period: 60, sumAcrossSeries: true });
+      if (r.points.length === 0) return undefined;
+      rateEarliest.push(r.earliest);
+      return r.points;
+    } catch (e) {
+      if (e instanceof HttpError && (e.status === 403 || e.status === 401)) denied++;
+      failures++;
+      return undefined;
+    }
+  };
+  const perSecond = (pts: { t: number; v: number }[] | undefined) => {
+    if (!pts?.length) return undefined;
+    const first = Math.min(...pts.map((p) => p.t));
+    const windowS = Math.max(60, (end.getTime() - first) / 1000);
+    return { max: Math.max(...pts.map((p) => p.v)) / 60, avg: pts.reduce((a, p) => a + p.v, 0) / windowS, points: pts.length };
+  };
+  const calls = await rateRead(def.rates.calls);
+  const usec = await rateRead(def.rates.usec);
+  const ops = perSecond(calls);
+  if (ops) metrics.OpsPerSec = ops;
+  if (def.rates.netIn) {
+    const n = perSecond(await rateRead(def.rates.netIn));
+    if (n) metrics.NetInBytesPerSec = n;
+  }
+  if (def.rates.netOut) {
+    const n = perSecond(await rateRead(def.rates.netOut));
+    if (n) metrics.NetOutBytesPerSec = n;
+  }
+  if (calls && usec) {
+    const hourly = (pts: { t: number; v: number }[]) => {
+      const m = new Map<number, number>();
+      for (const p of pts) m.set(Math.floor(p.t / 3600e3), (m.get(Math.floor(p.t / 3600e3)) ?? 0) + p.v);
+      return m;
+    };
+    const hc = hourly(calls);
+    const hu = hourly(usec);
+    const ratios = [...hc].flatMap(([h, c]) => (c > 0 && hu.has(h) ? [hu.get(h)! / c] : []));
+    const totalCalls = calls.reduce((a, p) => a + p.v, 0);
+    if (ratios.length && totalCalls > 0) {
+      metrics.CmdUsPerCall = { max: Math.max(...ratios), avg: usec.reduce((a, p) => a + p.v, 0) / totalCalls, points: ratios.length };
+    }
+  }
+  if (rateEarliest.length) earliest = Math.min(earliest, ...rateEarliest);
+  if (denied > 0 && grouped.size === 0 && Object.keys(metrics).length === 0) gcpError(new HttpError(403, "PERMISSION_DENIED", ""));
+  if (failures > 0) notes.push(`${failures} metric quer${failures === 1 ? "y was" : "ies were"} rejected or unavailable and are left out`);
+  if (metrics.CmdUsPerCall) notes.push("engine time per command is CPU time per call (total microseconds / total calls), not latency seen by clients: Google publishes no client-observed latency metric");
   const maxmem = metrics.MaxMemoryBytes?.max;
   if (maxmem) memoryBytes = maxmem; // the server's own maxmemory beats the configured size
   delete metrics.MaxMemoryBytes;

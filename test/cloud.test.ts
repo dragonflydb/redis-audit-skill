@@ -222,6 +222,26 @@ describe.skipIf(!moto)("--cloud aws against an emulator", { timeout: 60000 }, ()
     for (const id of ["CLOUD-MEM", "CLOUD-CPU", "CLOUD-EVICTIONS", "NET-THROTTLE"]) expect(f(s, id).status, id).toBe("firing");
     expect(f(s, "OVERSIZED").status).toBe("ok");
   });
+  it("throughput, read/write mix, network and latency: the rates match what was seeded, and the checks respond", () => {
+    const quiet = join(dir, "t1.json");
+    const busy = join(dir, "t2.json");
+    expect(cli(["--cloud", "aws", "--replication-group", "dfly-rg", "--out", quiet]).status).toBe(0);
+    expect(cli(["--cloud", "aws", "--replication-group", "hot-rg", "--out", busy]).status).toBe(0);
+    const q = JSON.parse(readFileSync(quiet, "utf8")) as Snapshot;
+    const b = JSON.parse(readFileSync(busy, "utf8")) as Snapshot;
+    // seeded as 12,000..36,000 and 2.4M..5.4M commands per minute
+    const qm = q.cloud!.nodes[0].metrics;
+    expect(qm.OpsPerSec.max).toBeCloseTo(600, 0);
+    expect(qm.OpsPerSec.avg).toBeGreaterThan(350);
+    expect(qm.OpsPerSec.avg).toBeLessThan(450);
+    expect(b.cloud!.nodes[0].metrics.OpsPerSec.max).toBeCloseTo(90_000, -1);
+    expect(qm.ReadLatencyUs.max).toBe(90);
+    expect(f(q, "CLOUD-THROUGHPUT").status).toBe("ok");
+    expect(f(q, "CLOUD-LATENCY").status).toBe("ok");
+    expect(f(b, "CLOUD-LATENCY").status).toBe("firing");
+    expect(f(b, "CLOUD-THROUGHPUT").summary).toMatch(/implies about [\d,]+ ops\/s if CPU is the limit/);
+    expect((f(b, "HEADROOM").plan ?? []).join(" ")).toMatch(/1 write per 4 reads \(from the provider's read and write counts\)/);
+  });
   it("unknown group gives a clear error", () => {
     const r = cli(["--cloud", "aws", "--replication-group", "nope"]);
     expect(r.out).toContain("AWS_NOT_FOUND");

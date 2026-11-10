@@ -1,4 +1,14 @@
-/** Cloud identifiers are used to query the provider and are NOT written to the snapshot. */
+/**
+ * Cloud identifiers are used to query the provider and are NOT written to the snapshot.
+ *
+ * Every provider's metrics are stored under one provider-neutral vocabulary, so a check never needs to know which provider it is reading.
+ * Besides the CloudWatch-style names the checks already use (EngineCPUUtilization, DatabaseMemoryUsagePercentage, Evictions...):
+ *   OpsPerSec, ReadOpsPerSec, WriteOpsPerSec    commands per second (max = busiest minute, avg = over the window)
+ *   NetInBytesPerSec, NetOutBytesPerSec         network bytes per second
+ *   ReadLatencyUs, WriteLatencyUs, LatencyUs    server-side request latency in microseconds (provider-reported; LatencyUs when not split)
+ *   CmdUsPerCall                                mean engine time per command in microseconds (not client-observed latency)
+ *   RejectedConnections                         connections turned away
+ */
 export interface CloudNodeMetrics {
   [metric: string]: { max?: number; min?: number; avg?: number; sum?: number; points: number };
 }
@@ -11,8 +21,8 @@ export interface CloudNode {
 }
 
 export interface CloudData {
-  provider: "aws" | "gcp" | "azure";
-  /** the provider product, e.g. elasticache, memorystore-redis, memorystore-cluster, memorystore-valkey, azure-cache, azure-managed-redis */
+  provider: "aws" | "gcp" | "azure" | "prometheus";
+  /** the provider product, e.g. elasticache, prometheus-redis, prometheus-dragonfly, memorystore-redis, memorystore-cluster, memorystore-valkey, azure-cache, azure-managed-redis */
   product?: string;
   fetched_at: string;
   requested_days: number;
@@ -60,3 +70,21 @@ export function aggregate(series: { stat: string; values: number[] }[]): CloudNo
   return out;
 }
 
+
+/**
+ * Per-second rates from a provider's per-period counts. `periodS` is the provider's sample period (60 s on ElastiCache), so the busiest
+ * sample / periodS is the busiest minute's rate; `sum` over `points` hourly buckets gives the average over the window.
+ */
+export function ratePerSecond(m: CloudNodeMetrics[string] | undefined, periodS = 60, bucketS = 3600): CloudNodeMetrics[string] | undefined {
+  if (!m) return undefined;
+  const out: CloudNodeMetrics[string] = { points: m.points };
+  if (m.max !== undefined) out.max = m.max / periodS;
+  if (m.sum !== undefined && m.points > 0) out.avg = m.sum / (m.points * bucketS);
+  return out.max !== undefined || out.avg !== undefined ? out : undefined;
+}
+
+/** Copy `from` to `to` on a node when the provider reported it (average and maximum only). */
+export function alias(metrics: CloudNodeMetrics, from: string, to: string): void {
+  const m = metrics[from];
+  if (m && (m.avg !== undefined || m.max !== undefined)) metrics[to] = { avg: m.avg, max: m.max, points: m.points };
+}

@@ -54,6 +54,7 @@ export const ACCESS: Record<string, Access> = {
     needs: [
       "no Redis password and no network path to the cache: it reads the provider API and CloudWatch",
       "IAM: elasticache:DescribeReplicationGroups, DescribeCacheClusters, DescribeCacheParameters and cloudwatch:GetMetricData (`dfly doctor iam-policy --cloud aws`)",
+      "what it reads: CPU, memory, connections, evictions, replication, network allowances, and now throughput (commands per second, read/write split), request latency and network bytes, per node, over 14 days. CloudWatch bills GetMetricData per metric requested, and a run requests a few hundred",
       "the AWS SDK packages, which dfly does not bundle: it prints the exact `npx -p ...` command when they are missing",
       "optional, for server-level detail (latency, command mix): a path into the VPC (bastion or SSM port-forward) plus an ElastiCache RBAC user from `dfly doctor acl --provider elasticache`, or IAM auth with --aws-iam",
     ],
@@ -77,6 +78,7 @@ export const ACCESS: Record<string, Access> = {
     needs: [
       "no Redis password and no network path: Cloud Monitoring and the Memorystore API",
       "roles/redis.viewer, roles/memorystore.viewer and roles/monitoring.viewer, or the permissions in `dfly doctor iam-policy --cloud gcp`",
+      "what it reads: CPU, memory, connections, evictions, replication, and throughput and network bytes (summed across commands, minute by minute). Google publishes no client-observed latency for Memorystore, so latency is engine time per command",
     ],
     never: [...NEVER_COMMON, "Memorystore AUTH strings"],
     tested: "against test doubles built from Google's API documentation; not yet against a real project",
@@ -87,20 +89,48 @@ export const ACCESS: Record<string, Access> = {
     needs: [
       "no Redis password: Azure Resource Manager and Azure Monitor",
       "the built-in roles Reader and Monitoring Reader on the cache or its resource group (`dfly doctor iam-policy --cloud azure`)",
+      "what it reads: CPU (server load), memory, connections, evictions, and throughput (operations per second, gets and sets), cacheLatency (preview on Azure Cache for Redis) and read/write bandwidth. A clustered Azure Cache for Redis has no latency read",
     ],
     never: [...NEVER_COMMON, "listKeys permission (it would expose the access keys)"],
     tested: "against test doubles built from Microsoft's API documentation; not yet against a real subscription",
   },
+  prometheus: {
+    title: "Self-hosted or DevOps-managed, with Prometheus, Mimir or Grafana Cloud already scraping it",
+    run: ["dfly doctor --cloud prometheus --prometheus-url <query API base> --prometheus-selector 'job=\"<redis job>\"' [--prometheus-token-file <f> | --prometheus-basic-file <f>] [--prometheus-tenant <id>]"],
+    needs: [
+      "network: the Prometheus-compatible query API (Prometheus, Mimir, Thanos, Cortex, VictoriaMetrics, Grafana Cloud), not the cache. dfly sends only GET /api/v1/query and /api/v1/query_range",
+      "a read-only credential for that API if it has one: a bearer token file, or user:password in a file for basic auth (Grafana Cloud uses the instance id as the user and a read token as the password), plus the tenant id for multi-tenant Mimir. Never as a flag or in chat",
+      "a scrape of redis_exporter (Redis and Valkey: all factors, CPU of the command thread, throughput, read/write mix, mean time per command, network) or of Dragonfly's own /metrics (throughput, network, memory, evictions; it exposes no CPU and no per-command timing)",
+      "history is whatever retention holds, which is often 15 days; fewer days is stated, not hidden. Amazon Managed Prometheus needs SigV4 signing, which dfly does not do",
+    ],
+    never: [...NEVER_COMMON, "write access to the metrics store"],
+    tested: "against a real Prometheus scraping real redis_exporter (Redis 7.4, Valkey 8) and Dragonfly 2.1, and against a test double of the query API; not against Mimir, Thanos, VictoriaMetrics, Grafana Cloud or a long history",
+  },
   "redis-cloud": {
     title: "Redis Cloud (Redis Inc.)",
-    run: ["dfly login rc   (the database's public or private endpoint, TLS)", "dfly doctor --profile rc"],
+    run: ["dfly login rc   (the database's endpoint, TLS)", "dfly doctor --profile rc"],
     needs: [
-      "network: the database endpoint (public, or private through your VPC peering)",
-      "a read-only data-access role and user created in the Redis Cloud console (ACL SETUSER is not allowed there); see `dfly doctor acl --provider redis-cloud`",
-      "there is no provider-metrics mode for Redis Cloud, so 'oversized' cannot be judged from history",
+      "network: the database endpoint (public, or private through VPC peering or a similar private link)",
+      "a read-only role and user created in the Redis Cloud console (ACL SETUSER is not allowed there): see `dfly doctor acl --provider redis-cloud`",
+      "what a connection returns: INFO is allowed but returns a different set of fields from open-source Redis (which fields: confirmed only at run time); LATENCY HISTOGRAM and SLOWLOG LEN are allowed; MEMORY STATS, ROLE and most LATENCY subcommands are not",
+      "CPU is not obtainable on any tier: Redis Cloud does not expose it over the Redis protocol or in the console charts. Only Pro has it, through a Prometheus endpoint (port 8070) that is reachable only from a private network, and dfly does not read it (it is not reachable from outside the network)",
+      "Essentials has console charts only (not machine-readable) and no Prometheus; there is no metrics REST API on any tier",
     ],
     never: NEVER_COMMON,
-    tested: "not tested against Redis Cloud",
+    tested: "not tested against Redis Cloud; the limits above come from Redis's documentation (docs/research/provider-metrics.md)",
+  },
+  "hosted-other": {
+    title: "Other hosted services (Dragonfly Cloud, Upstash, Aiven, DigitalOcean, Heroku, OCI Cache)",
+    run: ["dfly login <name>   (the service's endpoint, TLS)", "dfly doctor --profile <name>"],
+    needs: [
+      "a live connection reads whatever INFO returns; none of these services was tested, and what each returns is mostly unconfirmed",
+      "Dragonfly Cloud: a Prometheus scrape endpoint with a read-only 'Read Metrics' API key has every factor including CPU. It is a scrape endpoint, not a query API, so dfly does not read it directly; if you forward it to your own Prometheus or Grafana Cloud, `--cloud prometheus` reads it",
+      "Upstash: a Prometheus endpoint (paid plans) has latency percentiles but no CPU and no evictions; Aiven and DigitalOcean: Prometheus has host CPU, memory and network",
+      "Heroku Key-Value has only log lines, and OCI Cache has no throughput or latency metrics",
+      "Aiven, DigitalOcean and OCI block CONFIG (fully or partly), so dfly assumes documented defaults for settings it cannot read",
+    ],
+    never: NEVER_COMMON,
+    tested: "not tested against any of these services; see docs/research/provider-metrics.md for the sources and what is unconfirmed",
   },
   "sre-managed": {
     title: "Someone else runs it (SRE or platform team), and you have no credentials",
@@ -108,6 +138,7 @@ export const ACCESS: Record<string, Access> = {
       "Option A (nothing leaves their hands but a sanitized file): they run `dfly doctor --profile <theirs>` or the `dfly doctor --cloud ...` command, and send you the dfly-snapshot-*.json",
       "Option B (they do not want to install dfly): they run `dfly doctor script > collect.sh && sh collect.sh > bundle.txt` on a host that can reach the cache, and you run `dfly doctor --from-file bundle.txt`. The raw bundle is INFO output: it can contain replica IP addresses and server paths, so prefer Option A if that matters",
       "Option C: they grant you read-only access (a cloud viewer role for --cloud, or a read-only ACL user) and you run it yourself",
+      "Option D: if they already scrape the cache with Prometheus, Mimir or Grafana Cloud, a read-only token for that query API gives 14 days of history without touching the cache: `dfly doctor access --deployment prometheus`",
     ],
     needs: [
       "whatever the chosen option needs above; `dfly doctor access --deployment <theirs>` prints it",

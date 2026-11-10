@@ -4,7 +4,7 @@
 
 - **It reviews your code** for cache mistakes (writes with no TTL, one call per item in a loop, a client built per request, missing timeouts) and points at the file and line.
 - **It reads the instance without changing it.** Every command is checked against a fixed read-only allowlist before it is sent. The result is a sanitized snapshot with no key names, values, hosts or passwords.
-- **It turns the snapshot into cited findings:** 32 checks such as memory against `maxmemory`, evictions, hit rate, TTL coverage, connections, CPU, replication lag, hot shards and "what breaks first if traffic grows". Each finding names the field it read, how sure it is, and where its threshold comes from.
+- **It turns the snapshot into cited findings:** 36 checks such as throughput, latency, memory against `maxmemory`, evictions, hit rate, TTL coverage, connections, CPU, network, replication lag, hot shards and "what breaks first if traffic grows". Each finding names the field it read, how sure it is, and where its threshold comes from.
 - **It never gives a dollar figure and never recommends a migration.** It is not a monitoring system and not a migration tool.
 
 > **Status: pre-release (0.1.0).** The npm package `@dragonflydb/dfly` is not published yet, so until the first release follow the [internal track](#internal-nothing-is-released-yet-local-testing). See [what is tested and what is not](#what-is-tested-and-what-is-not) before relying on a cloud mode.
@@ -207,6 +207,7 @@ Findings carry a confidence (`confirmed_now`, `snapshot_only`, `needs_history`, 
 | Amazon ElastiCache | `--cloud aws`: node type, configuration and 14 days of CloudWatch with your AWS login. Optional live read, including IAM auth | No (for `--cloud`) |
 | Google Memorystore (Redis, Redis Cluster, Valkey) | `--cloud gcp`: 14 days of Cloud Monitoring with your `gcloud` login | No |
 | Azure Cache for Redis and Azure Managed Redis | `--cloud azure` with your `az` login | No |
+| Self-hosted or DevOps-managed, scraped by Prometheus, Mimir, Thanos, VictoriaMetrics or Grafana Cloud | `--cloud prometheus --prometheus-url <url> --prometheus-selector 'job="redis"'`: history from `redis_exporter` (Redis, Valkey) or Dragonfly's `/metrics`, read-only, no cache access | No |
 | Dragonfly | Live, like Redis. CPU is judged across all threads (Dragonfly has no single command thread); fork and expiry-cycle checks are skipped because they do not apply | Only if your server has one |
 | Redis Cloud | Live, with a read-only user created in the Redis Cloud console. No provider-metrics mode | Yes (a read-only user) |
 | ElastiCache Serverless | Live with `--aws-iam --serverless` from inside the VPC; no `--cloud` history | No (IAM token) |
@@ -241,6 +242,9 @@ REDIS_URL=rediss://host:6379 dfly doctor
 npx -y -p @aws-sdk/client-elasticache -p @aws-sdk/client-cloudwatch -p @aws-sdk/credential-providers -p @dragonflydb/dfly \
   dfly doctor --cloud aws --replication-group <id> --region <region> [--aws-profile <profile>]
 dfly doctor iam-policy --cloud aws             # the read-only permissions this needs (also gcp, azure)
+
+# Self-hosted or DevOps-managed: read the history from the Prometheus/Mimir that already scrapes it
+dfly doctor --cloud prometheus --prometheus-url https://prometheus.internal:9090 --prometheus-selector 'job="redis-orders"' [--prometheus-token-file <file>]
 
 # Memorystore and Azure: plain REST, nothing extra to install
 dfly doctor --cloud gcp --project <project> --location us-central1 --instance <id>

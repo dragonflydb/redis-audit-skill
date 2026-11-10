@@ -1,3 +1,4 @@
+import { READ_CMDS, WRITE_CMDS } from "../snapshot/commands.js";
 import { cpuLimitPct, DFLY_OWN_COMMANDS } from "../snapshot/derive.js";
 import { cloudOversized } from "./cloud.js";
 import { windowP } from "./histogram.js";
@@ -461,6 +462,66 @@ export const RULES: Rule[] = [
         return idk(`per-command latency could not be judged: ${why}`, { evidence: { slo_ms: slo, histogram_probe: probe?.status } });
       }
       return ok(slo === undefined ? "no O(N) hot spots; no latency objective given (--slo-ms) so p99 was not judged" : `all command p99 within ${slo} ms`, "confirmed_now");
+    },
+  },
+  {
+    id: "THROUGHPUT",
+    title: "Throughput in the sample",
+    basis: "sourced",
+    sources: [SRC.infoDocs, SRC.awsMonitor],
+    evaluate(c) {
+      const d = c.node.derived;
+      if (d.ops_per_sec === undefined) return idk("operations per second could not be computed");
+      const cw = d.command_window;
+      const sum = (names: string[]) => names.reduce((t, k) => t + (cw[k]?.calls ?? 0), 0);
+      const reads = sum(READ_CMDS) / d.window_s;
+      const writes = sum(WRITE_CMDS) / d.window_s;
+      const cpu = cpuLimitPct(d);
+      const saturated = cpu !== undefined && cpu >= c.t.cpu_high_pct;
+      const mb = (b: number | undefined) => (b === undefined ? undefined : pct(b / 1e6, 2));
+      const evidence = {
+        ops_per_sec: Math.round(d.ops_per_sec),
+        reads_per_sec: Math.round(reads),
+        writes_per_sec: Math.round(writes),
+        net_in_mb_per_sec: mb(d.net_in_bytes_per_sec),
+        net_out_mb_per_sec: mb(d.net_out_bytes_per_sec),
+        refused_per_sec: d.rejected_per_sec ? Math.round(d.rejected_per_sec) : undefined,
+        cpu_pct: cpu === undefined ? undefined : pct(cpu),
+      };
+      return {
+        status: "ok",
+        confidence: "confirmed_now",
+        summary: `${Math.round(d.ops_per_sec).toLocaleString("en-US")} ops/s in the sample${reads + writes > 0 ? ` (${Math.round(reads).toLocaleString("en-US")} reads and ${Math.round(writes).toLocaleString("en-US")} writes per second)` : ""}${saturated ? `; the command ${c.node.t1.engine === "dragonfly" ? "threads are" : "thread is"} saturated at this rate, so this is about the most this instance does on this hardware` : ""}`,
+        evidence,
+        caveat: "one sample window: a busier moment than this one may exist. Reads and writes cover common commands only (EVAL, MULTI and others count as neither)",
+      };
+    },
+  },
+  {
+    id: "LAT-MEAN",
+    title: "Mean server time per command",
+    basis: "heuristic",
+    sources: [SRC.latencyDocs, SRC.infoDocs],
+    evaluate(c) {
+      const cw = c.node.derived.command_window;
+      let calls = 0;
+      let usec = 0;
+      const per: { cmd: string; calls: number; usec: number }[] = [];
+      for (const [name, w] of Object.entries(cw)) {
+        if (DFLY_OWN_COMMANDS.has(name.split("|")[0])) continue;
+        calls += w.calls;
+        usec += w.calls * w.usec_per_call;
+        per.push({ cmd: name, calls: w.calls, usec: w.calls * w.usec_per_call });
+      }
+      if (calls === 0) return idk("no application commands ran in the sample, or per-command timing is not reported");
+      const mean = usec / calls;
+      const top = per.sort((a, b) => b.usec - a.usec).slice(0, 3).map((x) => `${x.cmd.toUpperCase()} ${pct((x.usec / usec) * 100, 0)}%`);
+      const evidence = { mean_us_per_command: pct(mean, 2), commands: calls, most_time: top.join(", ") };
+      const caveat =
+        "this is the server's own execution time per command, from INFO command statistics. It leaves out network time and queueing, so a saturated server can look fast here while its clients wait; it is not a p99. Per-command p99 comes from LATENCY HISTOGRAM when the server offers it";
+      return mean > c.t.slow_on_command_usec
+        ? { status: "firing", severity: "warn", confidence: "confirmed_now", summary: `commands took ${pct(mean / 1000, 2)} ms on average inside the server (most time: ${top.join(", ")})`, evidence, caveat }
+        : { status: "ok", confidence: "confirmed_now", summary: `commands took ${pct(mean, 1)} us on average inside the server (most time: ${top.join(", ")})`, evidence, caveat };
     },
   },
   {

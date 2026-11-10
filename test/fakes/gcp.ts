@@ -35,10 +35,26 @@ const VALKEY: Record<string, Record<string, unknown>> = {
 };
 
 // metric -> [resource.type, id label, loc label, value generator by aligner]. Values are in the metric's native units.
-function value(metric: string, aligner: string, h: number, p: Profile): { v: number; int?: boolean } | undefined {
+function value(metric: string, aligner: string, h: number, p: Profile, periodS = 3600): { v: number; int?: boolean } | undefined {
   const o = p === "oversized";
   const r = (lo1: number, hi1: number, lo2: number, hi2: number) => wave(h, o ? lo1 : lo2, o ? hi1 : hi2);
+  // DELTA counters: commands per second x seconds in the period. Engine microseconds per call and bytes per command are fixed per profile.
+  const calls = r(200, 600, 40000, 90000) * periodS;
   switch (metric) {
+    case "redis.googleapis.com/commands/calls":
+    case "redis.googleapis.com/cluster/commandstats/total_calls_count":
+    case "memorystore.googleapis.com/instance/commandstats/total_calls_count":
+      return { v: Math.round(calls), int: true };
+    case "redis.googleapis.com/commands/total_time":
+    case "redis.googleapis.com/cluster/commandstats/total_usec_count":
+    case "memorystore.googleapis.com/instance/commandstats/total_usec_count":
+      return { v: Math.round(calls * (o ? 40 : 110)), int: true };
+    case "redis.googleapis.com/cluster/stats/total_net_input_bytes_count":
+    case "memorystore.googleapis.com/instance/stats/total_net_input_bytes_count":
+      return { v: Math.round(calls * 150), int: true };
+    case "redis.googleapis.com/cluster/stats/total_net_output_bytes_count":
+    case "memorystore.googleapis.com/instance/stats/total_net_output_bytes_count":
+      return { v: Math.round(calls * 600), int: true };
     case "redis.googleapis.com/stats/memory/usage_ratio":
     case "redis.googleapis.com/cluster/memory/maximum_utilization":
     case "redis.googleapis.com/cluster/memory/average_utilization":
@@ -79,6 +95,7 @@ function value(metric: string, aligner: string, h: number, p: Profile): { v: num
 }
 
 const RESOURCES: Record<string, { type: string; idLabel: string; id: string }> = {
+  "redis.googleapis.com/commands": { type: "redis_instance", idLabel: "instance_id", id: "my-redis" },
   "redis.googleapis.com/stats": { type: "redis_instance", idLabel: "instance_id", id: "my-redis" },
   "redis.googleapis.com/clients": { type: "redis_instance", idLabel: "instance_id", id: "my-redis" },
   "redis.googleapis.com/replication": { type: "redis_instance", idLabel: "instance_id", id: "my-redis" },
@@ -138,6 +155,8 @@ export async function startGcpFake(o: GcpFakeOptions): Promise<GcpFake> {
     if (!period || Number(period[1]) < 60) return err(res, 400, "INVALID_ARGUMENT", "alignmentPeriod must be at least 60 seconds");
     const aligner = q.get("aggregation.perSeriesAligner") ?? "";
     if (!["ALIGN_MAX", "ALIGN_MEAN", "ALIGN_SUM", "ALIGN_MIN", "ALIGN_DELTA", "ALIGN_RATE"].includes(aligner)) return err(res, 400, "INVALID_ARGUMENT", "aligner");
+    const reducer = q.get("aggregation.crossSeriesReducer");
+    if (reducer !== null && !["REDUCE_SUM", "REDUCE_MEAN", "REDUCE_MAX", "REDUCE_MIN"].includes(reducer)) return err(res, 400, "INVALID_ARGUMENT", "crossSeriesReducer");
     if (q.get("view") !== "FULL" && q.get("view") !== "HEADERS") return err(res, 400, "INVALID_ARGUMENT", "view is required");
     if (Number(q.get("pageSize") ?? "100000") > 100000) return err(res, 400, "INVALID_ARGUMENT", "pageSize");
     const metric = metrics[0];
@@ -161,12 +180,13 @@ export async function startGcpFake(o: GcpFakeOptions): Promise<GcpFake> {
     // points, newest first (as the API returns them), paginated at 500 points to exercise nextPageToken
     const now = Math.floor(Date.now() / 3600e3) * 3600e3;
     const first = Math.max(start, now - (o.days ?? 14) * 86400e3);
+    const step = Number(period[1]) * 1000;
     const pts: unknown[] = [];
-    for (let t = Math.floor(now / 3600e3) * 3600e3; t > first; t -= 3600e3) {
+    for (let t = Math.floor(now / step) * step; t > first; t -= step) {
       if (t > end) continue;
-      const h = Math.round((now - t) / 3600e3);
-      const val = value(metric, aligner, h, o.profile)!;
-      pts.push({ interval: { startTime: new Date(t - 3600e3).toISOString(), endTime: new Date(t).toISOString() }, value: val.int ? { int64Value: String(Math.round(val.v)) } : { doubleValue: val.v } });
+      const h = (now - t) / 3600e3;
+      const val = value(metric, aligner, h, o.profile, step / 1000)!;
+      pts.push({ interval: { startTime: new Date(t - step).toISOString(), endTime: new Date(t).toISOString() }, value: val.int ? { int64Value: String(Math.round(val.v)) } : { doubleValue: val.v } });
     }
     const page = Number(q.get("pageToken") ?? "0");
     const slice = pts.slice(page, page + 500);

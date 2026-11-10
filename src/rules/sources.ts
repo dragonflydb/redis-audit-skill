@@ -22,5 +22,8 @@ export const SRC = {
   slackQueue: "https://slack.engineering/scaling-slacks-job-queue/",
   bullmq: "https://docs.bullmq.io/guide/going-to-production",
   transloadit: "https://transloadit.com/blog/2025/09/us-east-redis-connection-exhaustion-post-mortem/",
+  azureMonitor: "https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/monitor-cache-reference",
+  gcpMetrics: "https://docs.cloud.google.com/monitoring/api/metrics_gcp_p_z",
+  providerMetrics: "https://github.com/dragonflydb/dfly/blob/main/docs/research/provider-metrics.md",
   azureServerLoad: "https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/cache-best-practices-server-load",
 } as const;

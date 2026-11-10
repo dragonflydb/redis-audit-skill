@@ -182,3 +182,43 @@ describe("azure through the real CLI", () => {
     expect(stdout).toContain("--azure-resource-id");
   });
 });
+
+describe("throughput, network and latency (Azure Cache for Redis and Azure Managed Redis)", () => {
+  it("Cache for Redis: ops/s is read as a rate; get/set Totals per hour become per-second; cacheRead is outbound traffic", async () => {
+    const { data } = await run({ profile: "pressured" }, "cache-p2");
+    const m = data.nodes[0].metrics;
+    expect(m.OpsPerSec.max).toBeGreaterThan(80_000);
+    expect(m.OpsPerSec.max).toBeLessThanOrEqual(90_000);
+    expect(m.ReadOpsPerSec.avg).toBeGreaterThan(30_000); // Total per hour / 3600
+    expect(m.ReadOpsPerSec.avg).toBeLessThan(72_000);
+    expect(m.WriteOpsPerSec.avg).toBeGreaterThan(8_000);
+    expect(m.LatencyUs.max).toBeGreaterThan(1000);
+    expect(m.NetOutBytesPerSec.max).toBeGreaterThan(m.NetInBytesPerSec.max!);
+  });
+
+  it("Managed Redis: the same names are per-second rates, and the checks respond", async () => {
+    const { data } = await run({ profile: "pressured" }, "mr-balanced", "redisEnterprise");
+    const m = data.nodes[0].metrics;
+    expect(m.OpsPerSec.max).toBeGreaterThan(80_000);
+    expect(m.ReadOpsPerSec.avg).toBeGreaterThan(30_000);
+    const s = analyse(data);
+    expect(f(s, "CLOUD-THROUGHPUT").status).toBe("ok");
+    expect(f(s, "CLOUD-LATENCY").status).toBe("firing");
+  });
+
+  it("a quiet cache stays ok", async () => {
+    const s = analyse((await run({ profile: "oversized" }, "cache-p2")).data);
+    expect(f(s, "CLOUD-LATENCY").status).toBe("ok");
+    expect(f(s, "CLOUD-THROUGHPUT").summary).toMatch(/^peak \d+ ops\/s/);
+  });
+
+  it("clustered Cache for Redis: per-shard throughput, summed for the whole cache; latency is skipped and the gap is stated", async () => {
+    const { data } = await run({ profile: "pressured" }, "cache-clustered");
+    expect(data.nodes.every((n) => n.metrics.OpsPerSec !== undefined)).toBe(true);
+    expect(data.nodes.some((n) => n.metrics.LatencyUs !== undefined)).toBe(false);
+    expect(data.notes.join(" ")).toMatch(/latency is not read for a clustered cache/);
+    const s = analyse(data);
+    expect(f(s, "CLOUD-THROUGHPUT").caveat).toMatch(/summed across shards/);
+    expect(f(s, "CLOUD-LATENCY").status).toBe("insufficient_data");
+  });
+});

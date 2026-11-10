@@ -1,6 +1,7 @@
+import { READ_CMDS, WRITE_CMDS } from "../snapshot/commands.js";
 import { cpuLimitPct } from "../snapshot/derive.js";
 import { SRC } from "./sources.js";
-import { cpuPeak, hasHistory, peak, total } from "./cloud.js";
+import { cpuPeak, hasHistory, peak, sumRate, total } from "./cloud.js";
 import type { Outcome, Rule, RuleContext } from "./types.js";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -12,30 +13,41 @@ interface Margin {
   fits_x: number;
 }
 
-function loadPlan(c: RuleContext, first: Margin, hasNode: boolean): string[] {
+interface CloudLoad {
+  peakOps: number;
+  readsPerWrite?: number;
+}
+
+function loadPlan(c: RuleContext, first: Margin, hasNode: boolean, cloudLoad?: CloudLoad): string[] {
   const n = c.node;
   const cw = hasNode ? n.derived.command_window : {};
-  const readCmds = ["get", "mget", "getex", "strlen", "hget", "hmget", "hgetall", "hexists", "hlen", "lrange", "lindex", "llen", "smembers", "sismember", "scard",
-    "zrange", "zrevrange", "zrangebyscore", "zrevrangebyscore", "zscore", "zrank", "zcard", "exists", "ttl", "pttl", "type", "xrange", "xrevrange", "xread", "xreadgroup", "xlen"];
-  const writeCmds = ["set", "setex", "psetex", "setnx", "mset", "append", "getset", "getdel", "incr", "incrby", "incrbyfloat", "decr", "decrby", "hset", "hmset", "hsetnx",
-    "hincrby", "hdel", "lpush", "rpush", "lpop", "rpop", "lrem", "ltrim", "sadd", "srem", "spop", "zadd", "zincrby", "zrem", "xadd", "xack", "xtrim", "expire", "pexpire", "del", "unlink"];
   const sum = (names: string[]) => names.reduce((s, k) => s + (cw[k]?.calls ?? 0), 0);
-  const reads = sum(readCmds);
-  const writes = sum(writeCmds);
-  const readsPerWrite = writes > 0 ? Math.max(1, Math.round(reads / writes)) : undefined;
+  const reads = sum(READ_CMDS);
+  const writes = sum(WRITE_CMDS);
+  const readsPerWrite = hasNode ? (writes > 0 ? Math.max(1, Math.round(reads / writes)) : undefined) : cloudLoad?.readsPerWrite;
   // memtier --ratio is SET:GET. No writes in the window means read-only traffic, not "1 write per 10 reads".
-  const ratio = writes > 0 ? `1:${readsPerWrite}` : reads > 0 ? "0:1" : "1:10";
+  const ratio = hasNode ? (writes > 0 ? `1:${readsPerWrite}` : reads > 0 ? "0:1" : "1:10") : readsPerWrite !== undefined ? `1:${readsPerWrite}` : "1:10";
   const keys = hasNode ? (n.derived.keys_total ?? 0) : 0;
   const dataset = hasNode ? n.t1.memory.used_memory_dataset : undefined;
   const size = keys > 0 && dataset ? Math.min(1_000_000, Math.max(16, Math.round(dataset / keys))) : 256;
   // Calls the server refused (OOM under noeviction, for example) are not in total_commands_processed, but they are offered load.
   const refused = hasNode ? Math.round(n.derived.rejected_per_sec ?? 0) : 0;
-  const ops = hasNode ? Math.round(n.derived.ops_per_sec ?? 0) + refused : 0;
+  const ops = hasNode ? Math.round(n.derived.ops_per_sec ?? 0) + refused : Math.round(cloudLoad?.peakOps ?? 0);
 
   return [
     "Run this in a TEST environment sized like production and loaded with synthetic or anonymised data. Do not point it at production.",
     ops > 0
-      ? `Baseline: today's load is about ${ops} ops/s${refused ? ` (${refused}/s of it refused by the server)` : ""} with ${writes > 0 ? `a mix of about 1 write per ${readsPerWrite} reads` : reads > 0 ? "read-only traffic (no writes in the window)" : "no read/write commands dfly recognises (replace the ratio below with your own)"} and ~${size} bytes per value.`
+      ? `Baseline: ${hasNode ? "today's load" : "the busiest minute in the provider history"} is about ${ops} ops/s${refused ? ` (${refused}/s of it refused by the server)` : ""} with ${
+          !hasNode
+            ? readsPerWrite !== undefined
+              ? `a mix of about 1 write per ${readsPerWrite} reads (from the provider's read and write counts)`
+              : "an unknown read/write mix (the provider publishes no split: replace the ratio below with yours)"
+            : writes > 0
+              ? `a mix of about 1 write per ${readsPerWrite} reads`
+              : reads > 0
+                ? "read-only traffic (no writes in the window)"
+                : "no read/write commands dfly recognises (replace the ratio below with your own)"
+        } and ${hasNode ? `~${size} bytes per value` : "an unknown value size (the provider does not report one: 256 is a placeholder)"}.`
       : "Baseline: dfly has no command mix for this instance (no rates were available: cloud-only data, a single read, or counters reset during the sample), so replace the ratio and value size below with your own. Run `dfly doctor --url ...` or `--from-file` to get them.",
     `Generate load with memtier_benchmark, for example: memtier_benchmark -s <test-host> -p <port> --ratio=${ratio} --data-size=${size} --key-pattern=G:G --key-maximum=${Math.max(keys, 1000)} -c 25 -t 4 --test-time=300`,
     `Step the offered load through 1x, 1.5x, 2x and 3x of ${ops > 0 ? `${ops} ops/s` : "your observed peak"} (raise -c or -t, or use --rate-limiting) and run \`dfly doctor --sample 60\` against the test instance at each step.`,
@@ -60,6 +72,7 @@ export const headroomRule: Rule = {
     const d = c.node.derived;
     const margins: Margin[] = [];
     let hostCpuOnly = false;
+    let cloudLoad: CloudLoad | undefined;
 
     const memUsed = Math.max(d.used_pct_of_max ?? 0, d.evictable_pct_of_max ?? 0);
     const evicting = (d.evictions_per_sec ?? 0) > 0 || (c.node.t1.stats.current_eviction_exceeded_time ?? 0) > 0;
@@ -69,6 +82,12 @@ export const headroomRule: Rule = {
       const cpuInfo = cpuPeak(cloud!);
       const cpu = cpuInfo?.value;
       hostCpuOnly = cpuInfo?.kind === "host";
+      const peakOps = sumRate(cloud!, "OpsPerSec", "max");
+      if (peakOps !== undefined) {
+        const r = sumRate(cloud!, "ReadOpsPerSec", "avg");
+        const w = sumRate(cloud!, "WriteOpsPerSec", "avg");
+        cloudLoad = { peakOps, readsPerWrite: r !== undefined && w !== undefined && w > 0 ? Math.max(1, Math.round(r / w)) : undefined };
+      }
       const net = Math.max(peak(cloud!, "NetworkBaselineUsageInPercentage") ?? 0, peak(cloud!, "NetworkBaselineUsageOutPercentage") ?? 0);
       const ev = (total(cloud!, "Evictions") ?? 0) > 0;
       if (mem !== undefined) margins.push({ resource: "memory", used_pct: ev ? 100 : mem, fits_x: ev ? 1 : 100 / Math.max(mem, 0.1) });
@@ -127,7 +146,7 @@ export const headroomRule: Rule = {
           : useCloud
           ? "peaks are hourly maxima of the provider's per-minute metrics, so sub-minute bursts are not visible. Treat the multiples as estimates, not guarantees"
           : "based on one sample window; network bandwidth, packet-rate limits and burst credits need provider metrics, and a quiet window understates peak load. Treat the multiples as estimates, not guarantees",
-      plan: loadPlan(c, first, hasNode),
+      plan: loadPlan(c, first, hasNode, cloudLoad),
     };
   },
 };

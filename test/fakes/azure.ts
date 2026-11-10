@@ -54,6 +54,12 @@ function point(metric: string, h: number, p: "oversized" | "pressured", mr: bool
     case "cachemisses": return mr ? { average: r(30, 60, 300, 400), maximum: 500, minimum: 0, total: 0 } : mk(r(30, 60, 300, 400), r(1800, 3600, 18000, 24000));
     case "cacheRead": return mk(r(2e6, 5e6, 6e8, 9e8)); // bytes per second
     case "cacheWrite": return mk(r(1e6, 3e6, 2e8, 3e8));
+    // throughput and latency. operationsPerSecond is a rate; get/set commands are a Total per hour on Azure Cache for Redis and a
+    // per-second Average on Azure Managed Redis; cacheLatency is average microseconds.
+    case "operationsPerSecond": return mk(r(200, 600, 40000, 90000), 0);
+    case "getcommands": { const g = r(160, 480, 32000, 72000); return mr ? { average: g, maximum: g * 1.2, minimum: g * 0.5, total: 0 } : mk(g, g * 3600); }
+    case "setcommands": { const x = r(40, 120, 8000, 18000); return mr ? { average: x, maximum: x * 1.2, minimum: x * 0.5, total: 0 } : mk(x, x * 3600); }
+    case "cacheLatency": return mk(r(40, 90, 300, 1400), 0);
     default: return mk(1);
   }
 }

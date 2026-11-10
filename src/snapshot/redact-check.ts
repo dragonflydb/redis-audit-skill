@@ -43,5 +43,5 @@ export function genericLeaks(serialized: string): string[] {
  * ("redis", "cache", "prod") would collide with legitimate vocabulary and cause a false alarm. Only distinctive ids are checked;
  * the snapshot never reads these values in the first place, so this is a second line of defense, not the first.
  */
-const GENERIC = new Set(["redis", "valkey", "cache", "memorystore", "elasticache", "primary", "replica", "default", "test", "prod", "dev", "staging", "node", "aws", "gcp", "azure", "enabled", "disabled"]);
+const GENERIC = new Set(["redis", "valkey", "dragonfly", "prometheus", "cache", "memorystore", "elasticache", "primary", "replica", "default", "test", "prod", "dev", "staging", "node", "aws", "gcp", "azure", "enabled", "disabled"]);
 export const distinctive = (id: string): boolean => id.length >= 6 && !GENERIC.has(id.toLowerCase());

@@ -4,12 +4,13 @@ import { ACCESS, accessView } from "../src/commands/doctor-access.js";
 
 describe("doctor access", () => {
   it("covers every way teams run it, and says how far each path was tested", () => {
-    expect(Object.keys(ACCESS)).toEqual(["self-hosted", "dragonfly", "elasticache", "elasticache-serverless", "memorystore", "azure", "redis-cloud", "sre-managed"]);
+    expect(Object.keys(ACCESS)).toEqual(["self-hosted", "dragonfly", "elasticache", "elasticache-serverless", "memorystore", "azure", "prometheus", "redis-cloud", "hosted-other", "sre-managed"]);
     for (const a of Object.values(ACCESS)) expect(a.tested.length).toBeGreaterThan(10);
   });
   it("never claims a path was tested when it was not", () => {
     expect(ACCESS["redis-cloud"].tested).toMatch(/^not tested/);
     expect(ACCESS["elasticache-serverless"].tested).toMatch(/^not tested/);
+    expect(ACCESS["hosted-other"].tested).toMatch(/^not tested/);
     expect(ACCESS.elasticache.tested).toMatch(/emulator/);
   });
   it("gives the SRE hand-off a message to send", () => {

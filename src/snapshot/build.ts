@@ -114,7 +114,7 @@ export function buildClusterSnapshot(
 
 /** Cloud-only snapshot: no INFO was read, so there are no nodes. Rules that need INFO report insufficient_data. */
 export function buildCloudSnapshot(cloud: CloudData): Snapshot {
-  const engine: NodeSample["engine"] = cloud.engine === "valkey" ? "valkey" : cloud.engine === "redis" ? "redis" : "unknown";
+  const engine: NodeSample["engine"] = cloud.engine === "valkey" || cloud.engine === "redis" || cloud.engine === "dragonfly" ? cloud.engine : "unknown";
   return {
     schema: SCHEMA,
     meta: {
@@ -142,6 +142,9 @@ export function cloudHint(cloud: CloudData): string {
     case "memorystore-cluster":
     case "memorystore-valkey":
       return "gcp-memorystore";
+    case "prometheus-redis":
+    case "prometheus-dragonfly":
+      return "self-managed (prometheus)";
     case "azure-cache":
       return "azure-cache";
     case "azure-managed-redis":

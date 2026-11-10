@@ -20,6 +20,14 @@ export function peak(cloud: CloudData, metric: string, stat: "max" | "min" | "av
   const xs = loadNodes(cloud).map((n) => n.metrics[metric]?.[stat]).filter((x): x is number => x !== undefined);
   return xs.length ? Math.max(...xs) : undefined;
 }
+/**
+ * A rate summed across the load-bearing nodes: the throughput of the whole (possibly sharded) cache. The average is exact; the busiest
+ * minute of several shards is an upper bound, because the shards need not peak in the same minute.
+ */
+export function sumRate(cloud: CloudData, metric: string, stat: "max" | "avg"): number | undefined {
+  const xs = loadNodes(cloud).map((n) => n.metrics[metric]?.[stat]).filter((x): x is number => x !== undefined);
+  return xs.length ? xs.reduce((a, b) => a + b, 0) : undefined;
+}
 export function total(cloud: CloudData, metric: string): number | undefined {
   const xs = loadNodes(cloud).map((n) => n.metrics[metric]?.sum).filter((x): x is number => x !== undefined);
   return xs.length ? xs.reduce((a, b) => a + b, 0) : undefined;
@@ -304,6 +312,17 @@ export const CLOUD_RULES: Rule[] = [
   R("CLOUD-CONN", "Connections against the documented limit", "sourced", [SRC.promAlerts, SRC.awsParams, "https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/cache-configure", "https://docs.cloud.google.com/memorystore/docs/cluster/cluster-node-specification"], (c) => {
     if (!hasHistory(c)) return idk(NEED);
     const cloud = c.snapshot.cloud!;
+    const rejected = total(cloud, "RejectedConnections");
+    if (rejected !== undefined && rejected > 0) {
+      return {
+        status: "firing",
+        severity: "high",
+        confidence: "history_window",
+        summary: `${Math.round(rejected)} connections were rejected over ${days(cloud)} days: the connection limit was reached`,
+        evidence: { rejected_connections: Math.round(rejected), peak_connections: peak(cloud, "CurrConnections") === undefined ? undefined : Math.round(peak(cloud, "CurrConnections")!), limit: cloud.max_clients },
+        caveat: "clients that are refused retry, which adds load. A client built per request is the usual cause",
+      };
+    }
     const p = peak(cloud, "CurrConnections");
     if (p === undefined) return idk("no connection metric returned");
     if (!cloud.max_clients) return idk("this node type's connection limit is not in dfly's verified table", { evidence: { peak_connections: Math.round(p) } });
@@ -312,6 +331,77 @@ export const CLOUD_RULES: Rule[] = [
     return used > c.t.conn_near_max_pct
       ? { status: "firing", severity: "high", confidence: "history_window", summary: `${Math.round(p)} connections peaked at ${pct(used, 0)}% of the ${cloud.max_clients} limit`, evidence, caveat: "limits assume a lightly loaded cache (Azure); TLS connections cost more CPU" }
       : okH(`connections peaked at ${pct(used, 0)}% of the limit`, evidence);
+  }),
+  R("CLOUD-THROUGHPUT", "Throughput over the history window", "sourced", [SRC.awsMetrics, SRC.gcpMetrics, SRC.azureMonitor, SRC.providerMetrics], (c) => {
+    if (!hasHistory(c)) return idk(NEED);
+    const cloud = c.snapshot.cloud!;
+    const peakOps = sumRate(cloud, "OpsPerSec", "max");
+    const avgOps = sumRate(cloud, "OpsPerSec", "avg");
+    if (peakOps === undefined) {
+      return idk(`no throughput metric was returned: ${cloud.provider === "aws" ? "ProcessedCommands is node-based only (ElastiCache Serverless is not read here)" : "the provider did not publish one for this product, or it could not be read"}`);
+    }
+    const cpu = cpuPeak(cloud);
+    const ceiling = cpu?.kind === "engine" && cpu.value >= 20 ? peakOps / (cpu.value / 100) : undefined;
+    const mb = (b: number | undefined) => (b === undefined ? undefined : pct(b / 1e6, 2));
+    const evidence = {
+      peak_ops_per_sec: Math.round(peakOps),
+      avg_ops_per_sec: avgOps === undefined ? undefined : Math.round(avgOps),
+      burst_ratio: avgOps ? pct(peakOps / avgOps, 1) : undefined,
+      read_ops_per_sec_avg: sumRate(cloud, "ReadOpsPerSec", "avg") === undefined ? undefined : Math.round(sumRate(cloud, "ReadOpsPerSec", "avg")!),
+      write_ops_per_sec_avg: sumRate(cloud, "WriteOpsPerSec", "avg") === undefined ? undefined : Math.round(sumRate(cloud, "WriteOpsPerSec", "avg")!),
+      net_in_peak_mb_per_sec: mb(sumRate(cloud, "NetInBytesPerSec", "max")),
+      net_out_peak_mb_per_sec: mb(sumRate(cloud, "NetOutBytesPerSec", "max")),
+      peak_engine_cpu_pct: cpu?.kind === "engine" ? pct(cpu.value) : undefined,
+      implied_ops_ceiling_if_cpu_bound: ceiling === undefined ? undefined : Math.round(ceiling),
+      history_days: cloud.history_days,
+    };
+    const shown = Math.round(peakOps).toLocaleString("en-US");
+    const caveat = [
+      loadNodes(cloud).length > 1 ? "summed across shards: the busiest minute is an upper bound because shards need not peak together" : undefined,
+      cloud.provider === "aws" ? "ElastiCache publishes command counts once a minute and its documentation does not say they are per-minute deltas, so rates are derived on that assumption" : undefined,
+      ceiling !== undefined ? "the ceiling estimate assumes throughput scales linearly with engine CPU and that CPU is the only limit; it is a rough pointer for a load test, not a measurement" : undefined,
+    ].filter(Boolean).join(". ");
+    return {
+      status: "ok",
+      confidence: "history_window",
+      summary: `peak ${shown} ops/s${avgOps === undefined ? "" : ` (average ${Math.round(avgOps).toLocaleString("en-US")})`} over ${days(cloud)} days${ceiling === undefined ? "" : `; at ${pct(cpu!.value, 0)}% engine CPU that implies about ${Math.round(ceiling).toLocaleString("en-US")} ops/s if CPU is the limit`}`,
+      evidence,
+      caveat: caveat || undefined,
+    };
+  }),
+  R("CLOUD-LATENCY", "Server-side latency over the history window", "heuristic", [SRC.awsMetrics, SRC.gcpMetrics, SRC.azureMonitor, SRC.latencyDocs], (c) => {
+    if (!hasHistory(c)) return idk(NEED);
+    const cloud = c.snapshot.cloud!;
+    const read = peak(cloud, "ReadLatencyUs", "max");
+    const write = peak(cloud, "WriteLatencyUs", "max");
+    const overall = peak(cloud, "LatencyUs", "max");
+    const engine = peak(cloud, "CmdUsPerCall", "max");
+    const request = [read, write, overall].filter((x): x is number => x !== undefined);
+    if (request.length === 0 && engine === undefined) {
+      return idk(`no latency metric was returned: ${cloud.provider === "gcp" ? "Google publishes none for Memorystore" : "this product or tier does not publish one, or it could not be read"}. Connect with --live to measure per-command latency from the server`);
+    }
+    const worstRequest = request.length ? Math.max(...request) : undefined;
+    const worst = worstRequest ?? engine!;
+    const objectiveUs = c.t.slo_ms !== undefined ? c.t.slo_ms * 1000 : c.t.slow_on_command_usec;
+    const evidence = {
+      read_latency_peak_us: read === undefined ? undefined : Math.round(read),
+      read_latency_avg_us: peak(cloud, "ReadLatencyUs", "avg") === undefined ? undefined : Math.round(peak(cloud, "ReadLatencyUs", "avg")!),
+      write_latency_peak_us: write === undefined ? undefined : Math.round(write),
+      write_latency_avg_us: peak(cloud, "WriteLatencyUs", "avg") === undefined ? undefined : Math.round(peak(cloud, "WriteLatencyUs", "avg")!),
+      latency_peak_us: overall === undefined ? undefined : Math.round(overall),
+      engine_us_per_call_peak: engine === undefined ? undefined : Math.round(engine),
+      engine_us_per_call_avg: peak(cloud, "CmdUsPerCall", "avg") === undefined ? undefined : pct(peak(cloud, "CmdUsPerCall", "avg"), 1),
+      objective_us: Math.round(objectiveUs),
+      objective_source: c.t.slo_ms !== undefined ? "--slo-ms" : "dfly's default (slow_on_command_usec)",
+    };
+    const kind = worstRequest !== undefined ? "request latency" : "engine time per command";
+    const caveat =
+      worstRequest !== undefined
+        ? "this is time inside the cache as the provider measures it, averaged per minute, not what a client sees (network and queueing add to it); a busy minute's average hides its slowest requests. It is not a p99"
+        : "this is CPU time per command (total microseconds divided by total calls), not latency seen by clients; no provider-published request latency exists for this product";
+    return worst > objectiveUs
+      ? { status: "firing", severity: c.t.slo_ms !== undefined ? "high" : "warn", confidence: "history_window", summary: `${kind} peaked at ${pct(worst / 1000, 2)} ms against ${c.t.slo_ms !== undefined ? `your ${c.t.slo_ms} ms objective` : `a ${pct(objectiveUs / 1000, 1)} ms default`} over ${days(cloud)} days`, evidence, caveat }
+      : { ...okH(`${kind} peaked at ${pct(worst / 1000, 2)} ms over ${days(cloud)} days${c.t.slo_ms === undefined ? " (no objective given: --slo-ms sets yours)" : ""}`, evidence), caveat };
   }),
   R("CLOUD-SKEW", "Uneven load across shards (provider history)", "heuristic", [SRC.antiPatterns, SRC.awsMetrics, "https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/cache-how-to-monitor"], (c) => {
     if (!hasHistory(c)) return idk(NEED);
