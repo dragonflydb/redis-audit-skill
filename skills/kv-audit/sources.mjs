@@ -1,0 +1,23 @@
+/** Every threshold in the catalog points at one of these. They are names, not links: the reasoning behind each rule is in THRESHOLDS.md. */
+export const SRC = {
+    infoDocs: "Redis docs: INFO command",
+    evictionDocs: "Redis docs: key eviction",
+    latencyDocs: "Redis docs: latency troubleshooting",
+    adminDocs: "Redis docs: administration",
+    persistenceDocs: "Redis docs: persistence",
+    memoryDoctor: "Redis source: MEMORY DOCTOR (object.c)",
+    latencyDoctor: "Redis source: LATENCY DOCTOR (latency.c)",
+    serverCron: "Redis source: server cron (server.c)",
+    antiPatterns: "Redis anti-patterns guide",
+    promAlerts: "awesome-prometheus-alerts: Redis rules",
+    datadog: "Datadog: how to monitor Redis performance metrics",
+    gitlabTtl: "GitLab scalability issue 1854 (cache TTLs)",
+    slackQueue: "Slack Engineering: scaling the job queue",
+    bullmq: "BullMQ docs: going to production",
+    transloadit: "Transloadit: Redis connection exhaustion post-mortem",
+    celeryDocs: "Celery docs: Redis broker",
+    celeryGuide: "Celery broker scaling notes",
+    dragonflyCompat: "Dragonfly docs: command compatibility",
+    dragonflyScripting: "Dragonfly docs: scripting",
+    providerMetrics: "kv-audit DEPLOYMENTS.md",
+};

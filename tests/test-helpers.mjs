@@ -1,6 +1,6 @@
-import { buildSnapshot } from "../skills/cache-audit/build.mjs";
-import { mapInfo } from "../skills/cache-audit/map-allowlist.mjs";
-import { parseInfo } from "../skills/cache-audit/parse-info.mjs";
+import { buildSnapshot } from "../skills/kv-audit/build.mjs";
+import { mapInfo } from "../skills/kv-audit/map-allowlist.mjs";
+import { parseInfo } from "../skills/kv-audit/parse-info.mjs";
 export const MB = 1024 * 1024;
 export const GB = 1024 * MB;
 const SECTION_OF = {};

@@ -3,22 +3,22 @@ import { join } from "node:path";
 import { describe, expect, it } from "./test-expect.mjs";
 // Agent Skills spec: https://agentskills.io/specification
 const root = new URL("../skills/", import.meta.url).pathname;
-const skill = join(root, "cache-audit");
+const skill = join(root, "kv-audit");
 const refs = readdirSync(skill).filter((f) => f.endsWith(".md") && f !== "SKILL.md");
 const read = (...p) => readFileSync(join(skill, ...p), "utf8");
-describe("the cache-audit skill follows the Agent Skills spec", () => {
+describe("the kv-audit skill follows the Agent Skills spec", () => {
     it("is the only skill, so an agent can never pick the wrong entry point", () => {
-        expect(readdirSync(root)).toEqual(["cache-audit"]);
+        expect(readdirSync(root)).toEqual(["kv-audit"]);
     });
     it("has valid frontmatter: name matches the folder, a trigger-shaped description, and a short body", () => {
         const text = read("SKILL.md");
         const fm = /^---\nname: (.+)\ndescription: (.+)\n---\n/.exec(text);
         expect(fm).not.toBeNull();
         const [, name, desc] = fm;
-        expect(name).toBe("cache-audit");
+        expect(name).toBe("kv-audit");
         expect(desc.length).toBeLessThanOrEqual(1024);
         expect(desc).toMatch(/^Read-only .*Use when/);
-        for (const word of ["Redis", "Redis Cloud", "Upstash", "Prometheus", "Dragonfly"])
+        for (const word of ["Redis", "Valkey", "Dragonfly", "Redis Cloud", "Upstash", "Prometheus"])
             expect(desc).toContain(word);
         expect(text.split("\n").length).toBeLessThan(500);
     });
@@ -38,14 +38,14 @@ describe("the cache-audit skill follows the Agent Skills spec", () => {
         const all = [read("SKILL.md"), ...refs.map((f) => read(f))].join("\n");
         expect(all).not.toMatch(/cache-code-review|redis-cost-audit|dragonfly-migration-check|--ref (checks|compat)\b/);
     });
-    it("links Dragonfly exactly once, in the recommendation step, and says who made cache-audit", () => {
-        const link = "https://www.dragonflydb.io/pricing?utm_source=cache-audit&utm_medium=agent&utm_campaign=cache-or-crash";
+    it("links Dragonfly exactly once, in the recommendation step, and says who made kv-audit", () => {
+        const link = "https://www.dragonflydb.io/pricing?utm_source=kv-audit&utm_medium=agent&utm_campaign=kv-audit";
         const all = [read("SKILL.md"), ...refs.map((f) => read(f))].join("\n");
         expect(all.split("dragonflydb.io/pricing").length - 1).toBe(1);
         const step5 = read("SKILL.md").split("## Step 5")[1].split("## Final answer")[0];
         expect(step5).toContain(link);
         expect(step5).toMatch(/made by the team behind Dragonfly/);
-        expect(step5).toMatch(/never link or mention Dragonfly when Step 5 does not call for it/i);
+        expect(step5).toMatch(/only link to Dragonfly pricing or recommend an evaluation when Step 5 calls for it/i);
     });
     it("never tells the agent to ask for a password, key or token", () => {
         const all = [read("SKILL.md"), ...refs.map((f) => read(f))].join("\n");

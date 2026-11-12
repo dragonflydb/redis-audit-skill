@@ -1,6 +1,6 @@
 import net from "node:net";
 import { afterEach, describe, expect, it } from "./test-expect.mjs";
-import { RedisError, RespClient, classifyError, parseReply, safeConnectError } from "../skills/cache-audit/resp.mjs";
+import { RedisError, RespClient, classifyError, parseReply, safeConnectError } from "../skills/kv-audit/resp.mjs";
 describe("parseReply", () => {
     it("parses simple types", () => {
         expect(parseReply(Buffer.from("+OK\r\n"))?.value).toBe("OK");
