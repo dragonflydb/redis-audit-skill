@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "./test-expect.mjs";
 import { buildUrl, listProfiles, removeProfile, upsertProfile } from "./profiles.mjs";
-import { parseRedisUrl } from "./url.mjs";
+import { parseRedisUrl } from "./credentials.mjs";
 const file = () => join(mkdtempSync(join(tmpdir(), "cache-audit-prof-")), "sub", "credentials");
 describe("profiles", () => {
     it("creates the file 0600, round-trips an awkward password through the resolver's parser", () => {

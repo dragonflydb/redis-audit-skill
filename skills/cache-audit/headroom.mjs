@@ -1,46 +1,7 @@
-import { READ_CMDS, WRITE_CMDS } from "./commands.mjs";
 import { cpuLimitPct } from "./derive.mjs";
 import { SRC } from "./sources.mjs";
 import { cpuPeak, hasHistory, peak, sumRate, total } from "./cloud.mjs";
 const r1 = (n) => Math.round(n * 10) / 10;
-function loadPlan(c, first, hasNode, cloudLoad) {
-    const n = c.node;
-    const cw = hasNode ? n.derived.command_window : {};
-    const sum = (names) => names.reduce((s, k) => s + (cw[k]?.calls ?? 0), 0);
-    const reads = sum(READ_CMDS);
-    const writes = sum(WRITE_CMDS);
-    const readsPerWrite = hasNode ? (writes > 0 ? Math.max(1, Math.round(reads / writes)) : undefined) : cloudLoad?.readsPerWrite;
-    // memtier --ratio is SET:GET. No writes in the window means read-only traffic, not "1 write per 10 reads".
-    const ratio = hasNode ? (writes > 0 ? `1:${readsPerWrite}` : reads > 0 ? "0:1" : "1:10") : readsPerWrite !== undefined ? `1:${readsPerWrite}` : "1:10";
-    const keys = hasNode ? (n.derived.keys_total ?? 0) : 0;
-    const dataset = hasNode ? n.t1.memory.used_memory_dataset : undefined;
-    const size = keys > 0 && dataset ? Math.min(1_000_000, Math.max(16, Math.round(dataset / keys))) : 256;
-    // Calls the server refused (OOM under noeviction, for example) are not in total_commands_processed, but they are offered load.
-    const refused = hasNode ? Math.round(n.derived.rejected_per_sec ?? 0) : 0;
-    const ops = hasNode ? Math.round(n.derived.ops_per_sec ?? 0) + refused : Math.round(cloudLoad?.peakOps ?? 0);
-    return [
-        "Run this in a TEST environment sized like production and loaded with synthetic or anonymised data. Do not point it at production.",
-        ops > 0
-            ? `Baseline: ${hasNode ? "today's load" : "the busiest minute in the provider history"} is about ${ops} ops/s${refused ? ` (${refused}/s of it refused by the server)` : ""} with ${!hasNode
-                ? readsPerWrite !== undefined
-                    ? `a mix of about 1 write per ${readsPerWrite} reads (from the provider's read and write counts)`
-                    : "an unknown read/write mix (the provider publishes no split: replace the ratio below with yours)"
-                : writes > 0
-                    ? `a mix of about 1 write per ${readsPerWrite} reads`
-                    : reads > 0
-                        ? "read-only traffic (no writes in the window)"
-                        : "no read/write commands cache-audit recognises (replace the ratio below with your own)"} and ${hasNode ? `~${size} bytes per value` : "an unknown value size (the provider does not report one: 256 is a placeholder)"}.`
-            : "Baseline: cache-audit has no command mix for this instance (no rates were available: cloud-only data, a single read, or counters reset during the sample), so replace the ratio and value size below with your own. Run `cache-audit doctor --url ...` or `--from-file` to get them.",
-        `Generate load with memtier_benchmark, for example: memtier_benchmark -s <test-host> -p <port> --ratio=${ratio} --data-size=${size} --key-pattern=G:G --key-maximum=${Math.max(keys, 1000)} -c 25 -t 4 --test-time=300`,
-        `Step the offered load through 1x, 1.5x, 2x and 3x of ${ops > 0 ? `${ops} ops/s` : "your observed peak"} (raise -c or -t, or use --rate-limiting) and run \`cache-audit doctor --sample 60\` against the test instance at each step.`,
-        first.resource === "memory"
-            ? "Also grow the dataset toward 1.5x and 2x of the current key count: memory is expected to break first, so watch evictions_per_sec, hit_rate_window and any OOM errors."
-            : first.resource === "network"
-                ? "Network is expected to break first: watch the provider's bandwidth metrics (or your load generator's throughput) against the documented limit for the node or SKU, and stop at the first step where usage passes 65%."
-                : `${first.resource} is expected to break first: watch ${first.resource === "cpu" ? (c.node.t1.engine === "dragonfly" ? "cpu_all_threads_pct" : "cpu_main_pct") : "connected_clients against maxclients"} and stop at the first step where it passes 65%.`,
-        `Pass criteria: evictions stay at 0 (or hit rate stays above your target), ${c.node.t1.engine === "dragonfly" ? "average CPU across all threads" : "main-thread CPU"} stays under 65%, p99 latency stays within your objective (re-run with --slo-ms), and no rejected connections.`,
-    ];
-}
 export const headroomRule = {
     id: "HEADROOM",
     title: "What breaks first if traffic grows",
@@ -124,7 +85,6 @@ export const headroomRule = {
                 : useCloud
                     ? "peaks are hourly maxima of the provider's per-minute metrics, so sub-minute bursts are not visible. Treat the multiples as estimates, not guarantees"
                     : "based on one sample window; network bandwidth, packet-rate limits and burst credits need provider metrics, and a quiet window understates peak load. Treat the multiples as estimates, not guarantees",
-            plan: loadPlan(c, first, hasNode, cloudLoad),
         };
     },
 };

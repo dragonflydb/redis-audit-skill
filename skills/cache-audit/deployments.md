@@ -16,13 +16,11 @@ The factors an audit should judge the same way everywhere:
 | Redis Cloud Pro | Prometheus `/v2` on port 8070, private network only | latency histograms (Prometheus) | Prometheus (`namedprocess_namegroup_thread_cpu_seconds_total`) | Prometheus | Prometheus | Prometheus | `--cloud prometheus` (their Prometheus) or `--redis-cloud-prometheus` (the endpoint, from inside the network) |
 | Upstash | live `INFO`: `max_ops_per_sec` plan limit | not in INFO; Prometheus has percentiles (paid plans) | **not available** (INFO or Prometheus) | `total_data_size` against `max_data_size` | INFO | not in INFO | live `INFO`; Prometheus only on paid plans, not read by cache-audit |
 | Dragonfly Cloud | Prometheus | Prometheus (`dragonfly_commands_duration_seconds`) | `dragonfly_cloud_cpu_usage` | Prometheus | Prometheus | Prometheus | `https://api.dragonflydb.cloud/v1/metrics`, bearer API key with "Read Metrics" |
-| Heroku Key-Value | not available | not available | load average (log line) | log line | log line | not available | log lines only |
-| OCI Cache | not available | not available | API | API | API | API | OCI Monitoring |
 
 ## Per provider
 
 ### Redis Cloud (Redis Inc.)
-Sources: [monitor performance](https://redis.io/docs/latest/operate/rc/databases/monitor-performance/), [Prometheus with Redis Cloud](https://redis.io/docs/latest/integrate/prometheus-with-redis-cloud/), [Prometheus metrics v2](https://redis.io/docs/latest/integrate/prometheus-with-redis-enterprise/prometheus-metrics-definitions/), Redis's own [observability repo](https://github.com/redis-field-engineering/redis-enterprise-observability) (Grafana dashboards and alert rules: the queries, and so the real labels), [command compatibility](https://redis.io/docs/latest/operate/rs/references/compatibility/commands/server/), [RBAC](https://redis.io/docs/latest/operate/rc/security/access-control/data-access-control/role-based-access-control/).
+Sources: monitor performance, Prometheus with Redis Cloud, Prometheus metrics v2, Redis's own observability repo (Grafana dashboards and alert rules: the queries, and so the real labels), command compatibility, RBAC.
 
 - **CPU is not exposed over the Redis protocol or in the console charts, on any tier.** INFO has the CPU fields but they read `0.00` for ever (seen on a free-tier Redis 8.8 database); cache-audit treats that as "not reported". It exists only on the Pro-only Prometheus endpoint, or the Pro-only native Datadog push.
 - **INFO has no `maxmemory`**, and `CONFIG GET maxmemory` answers empty (free tier, observed). `CLUSTER INFO` and `LATENCY LATEST` are refused.
@@ -34,21 +32,19 @@ Sources: [monitor performance](https://redis.io/docs/latest/operate/rc/databases
 - **Redis protocol:** `LATENCY HISTOGRAM` and `SLOWLOG LEN` are allowed; `MEMORY STATS`, `ROLE`, `DEBUG`, `ACL SETUSER` are not (read-only access needs an RBAC role created in the console).
 
 ### Upstash
-Sources: [Upstash Prometheus integration](https://upstash.com/docs/redis/integrations/prometheus), and a live probe of a free database.
+Sources: Upstash Prometheus integration, and a live probe of a free database.
 
 - **Live `INFO` (observed, free database, Redis 8.4.0 compatible):** 34 fields. No CPU, uptime, role, network bytes or Replication section. `used_memory` is a stub (`0`) and `maxmemory` a fixed 64 MB; the real numbers are `total_data_size` and `max_data_size` (the plan's data limit, in Persistence), and `max_ops_per_sec` (Stats) is the plan's throughput limit.
 - **Commands:** `SLOWLOG`, `LATENCY` and `ROLE` answer "Command is not available"; `CONFIG GET` answers empty; `CLUSTER INFO` says cluster support is disabled.
 - **Prometheus endpoint:** exists, for Pro, Production Pack and Enterprise databases. Scrape URL `https://api.upstash.com/monitoring/prometheus` (federation: `.../federate`), authenticated with a per-database monitoring token as a bearer header. All series are `upstash_db_metrics{metric_name=...}` with labels `database_id`, `database_name`, `account_id`, `replica_id`. It has command and bandwidth counters, `current_client_count`, `total_hits`/`total_misses`, `throttled_commands`, and latency percentiles in nanoseconds (`*_service_latency_p50/p99/...`). **No CPU and no RAM usage metric.** cache-audit does not read it.
 
-### Dragonfly Cloud and other hosted services
-Sources: [Dragonfly Cloud monitoring](https://www.dragonflydb.io/docs/cloud/monitoring), [Grafana dashboard 25167](https://grafana.com/grafana/dashboards/25167-dragonfly-cloud/), [Heroku metrics](https://devcenter.heroku.com/articles/heroku-redis-metrics-logs), [OCI Cache metrics](https://docs.oracle.com/iaas/Content/ocicache/metrics.htm).
+### Dragonfly Cloud
+Sources: Dragonfly Cloud monitoring, Grafana dashboard 25167, Heroku metrics, OCI Cache metrics.
 
 - **Dragonfly Cloud:** scrape endpoint `https://api.dragonflydb.cloud/v1/metrics` (Prometheus text, not a query API: no history), bearer API key with the read-only "Read Metrics" permission. Names (from the dashboard JSON, not the docs page): `dragonfly_commands_processed_total`, `dragonfly_commands_duration_seconds`, `dragonfly_cloud_cpu_usage`, `dragonfly_memory_used_bytes`, `dragonfly_net_input_bytes_total`, `dragonfly_connected_clients`, `dragonfly_evicted_keys_total`, `dragonfly_oom_errors_total`. Protocol-level details (`INFO` fields, restricted commands): UNVERIFIED.
-- **Heroku Key-Value:** log lines only (`sample#...`); no ops/sec, latency or network.
-- **OCI Cache:** OCI Monitoring namespace `oci_redis`; no ops/sec or latency; blocks `CONFIG SET/REWRITE`, `ACL`, `DEBUG` only.
 
 ### Prometheus (a DevOps team's own stack): implemented as `--cloud prometheus`
-Sources: [redis_exporter](https://github.com/oliver006/redis_exporter), [Dragonfly monitoring](https://www.dragonflydb.io/docs/managing-dragonfly/monitoring), [Prometheus HTTP API](https://prometheus.io/docs/prometheus/latest/querying/api/).
+Sources: redis_exporter, Dragonfly monitoring, Prometheus HTTP API.
 
 Verified by running real servers, real exporters and a real Prometheus (not from documentation):
 - `redis_exporter` (oliver006, scraping Redis 7.4): `redis_commands_processed_total`, `redis_commands_total{cmd}` (subcommands as `client|setname`), `redis_commands_duration_seconds_total{cmd}`, `redis_cpu_{user,sys}_main_thread_seconds_total`, `redis_memory_used_bytes`, `redis_memory_max_bytes` (0 when `maxmemory` is unset), `redis_net_{input,output}_bytes_total`, `redis_connected_clients`, `redis_evicted_keys_total`, `redis_rejected_connections_total`, `redis_keyspace_{hits,misses}_total`, `redis_up`, and `redis_instance_info` with labels `role`, `redis_version`, `redis_mode`, `maxmemory_policy`. The main-thread CPU counters are emitted by Redis only where `RUSAGE_THREAD` exists (Linux), so macOS builds fall back to process CPU.
@@ -66,3 +62,49 @@ Verified by running real servers, real exporters and a real Prometheus (not from
 | Redis Cloud | live `INFO` (no real CPU, no `maxmemory`); Pro: 14 days from a team's Prometheus (`--cloud prometheus`, `db` selector), or one minute from the endpoint itself (`--redis-cloud-prometheus`, or saved by `cache-audit login`), both per shard and per database | CPU on Essentials (not obtainable); the Pro paths are tested only against a fake endpoint and a real Prometheus with synthetic data |
 | Upstash | live `INFO`, read through its own fields: `total_data_size` / `max_data_size` for memory, `max_ops_per_sec` as the plan throughput limit. CPU, uptime, role: not reported. Observed on one free database | their Prometheus endpoint |
 | Dragonfly Cloud | live `INFO` where the service allows it | their Prometheus endpoint |
+
+## What each rule needs, per deployment
+
+Generated from `coverage.mjs` (a test keeps this table in sync). "needs Prometheus" means the rule works once a Prometheus that scrapes the Redis is saved with `cache-audit login`. A gap is always printed in the audit as "not measurable here" with the way to fill it.
+
+<!-- coverage:start -->
+| Rule | self-hosted | Redis Cloud free | Redis Cloud Pro | Upstash | Prometheus only | team Prometheus |
+|---|---|---|---|---|---|---|
+| MEM-NEAR-MAX | measured | measured | measured | measured | not available | measured |
+| MEM-EVICTING | measured | measured | measured | measured | not available | measured |
+| CACHE-HIT-RATE | measured | measured | measured | measured | not available | measured |
+| MEM-OOM-WRITES | measured | measured | measured | measured | not available | measured |
+| POLICY-MISMATCH | measured | measured | measured | measured | not available | measured |
+| TTL-COVERAGE | measured | measured | measured | measured | not available | measured |
+| MEM-FRAG | measured | not available | not available | not available | not available | measured |
+| MEM-SWAP | measured | not available | not available | not available | not available | measured |
+| FORK-HEADROOM | measured | not available | not available | not available | not available | measured |
+| CPU-MAIN | measured | not available | needs Prometheus | not available | not available | needs Prometheus |
+| CONN-NEAR-MAX | measured | measured | measured | measured | not available | measured |
+| CONN-CHURN | measured | measured | measured | measured | not available | measured |
+| LAT-COMMANDS | measured | measured | measured | measured | not available | measured |
+| THROUGHPUT | measured | measured | measured | measured | not available | measured |
+| LAT-MEAN | measured | measured | measured | measured | not available | measured |
+| LAT-SLOWLOG | measured | not available | not available | not available | not available | measured |
+| LAT-FORK | measured | not available | not available | not available | not available | measured |
+| REPL-LAG | measured | measured | measured | measured | not available | measured |
+| EXPIRE-BACKLOG | measured | measured | measured | measured | not available | measured |
+| LUA-RISK | measured | measured | measured | measured | not available | measured |
+| CROSSSLOT | measured | measured | measured | measured | not available | measured |
+| CLUSTER-SKEW | measured | not available | not available | not available | not available | measured |
+| OVERSIZED | measured | measured | measured | measured | not available | measured |
+| PERSIST-CFG | measured | not available | not available | not available | not available | measured |
+| MAXMEM-UNSET | measured | not available | not available | not available | not available | measured |
+| EVICT-SAMPLES | measured | not available | not available | not available | not available | measured |
+| BUF-OMEM | measured | measured | measured | measured | not available | measured |
+| CELERY-BROKER | measured | measured | measured | measured | not available | measured |
+| HEADROOM | measured | measured | measured | measured | not available | measured |
+| CLOUD-MEM | needs Prometheus | not available | needs Prometheus | not available | measured | needs Prometheus |
+| CLOUD-EVICTIONS | needs Prometheus | not available | needs Prometheus | not available | measured | needs Prometheus |
+| CLOUD-CPU | needs Prometheus | not available | needs Prometheus | not available | measured | needs Prometheus |
+| CLOUD-REPL-LAG | needs Prometheus | not available | needs Prometheus | not available | measured | needs Prometheus |
+| CLOUD-CONN | needs Prometheus | not available | needs Prometheus | not available | measured | needs Prometheus |
+| CLOUD-THROUGHPUT | needs Prometheus | not available | needs Prometheus | not available | measured | needs Prometheus |
+| CLOUD-LATENCY | needs Prometheus | not available | needs Prometheus | not available | measured | needs Prometheus |
+| CLOUD-SKEW | needs Prometheus | not available | needs Prometheus | not available | measured | needs Prometheus |
+<!-- coverage:end -->

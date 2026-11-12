@@ -12,10 +12,10 @@ compatibility review, not a pitch. It never migrates anything and never edits pr
 - Anything not clearly documented as supported is **needs a test**, never "works as-is".
 - Reply in chat. Write a file only if the user explicitly asks, and never in production configuration.
 - Re-verify facts against the live docs before relying on them: Dragonfly's compatibility page changes. **If you cannot fetch
-  them (no network), say so in the report, rely on `dragonfly-compat` (`dragonfly-compat.md`, or `cache-audit instructions --ref dragonfly-compat`), and label the compatibility source "not re-verified;
-  facts as recorded on <date in dragonfly-compat>". Never present the recorded date as today's check.**
-  Start from https://www.dragonflydb.io/docs/command-reference/compatibility and read
-  `dragonfly-compat` (what was verified, when, and which items the docs do not state).
+  them (no network), say so in the report, rely on `DRAGONFLY-COMPAT` (`DRAGONFLY-COMPAT.md`, or `cache-audit instructions --ref DRAGONFLY-COMPAT`), and label the compatibility source "not re-verified;
+  facts as recorded on <date in DRAGONFLY-COMPAT>". Never present the recorded date as today's check.**
+  Start from the Dragonfly docs page "Command reference: Compatibility" and read
+  `DRAGONFLY-COMPAT` (what was verified, when, and which items the docs do not state).
 
 ## Steps
 
@@ -40,7 +40,7 @@ compatibility review, not a pitch. It never migrates anything and never edits pr
    really executed in production (`commandstats`, calls per command) and real settings (`modules`, `persistence.aof_enabled`).
    Prefer that over guessing from code. If there is none and the user wants real command usage, collect one as in Step 3 of the
    main instructions.
-3. **Classify every finding** into exactly one bucket, using `dragonfly-compat`:
+3. **Classify every finding** into exactly one bucket, using `DRAGONFLY-COMPAT`:
    - **Works as-is**: documented as fully supported and nothing unusual about how it is used. Commands that appear only inside a Lua
      script are covered by that script's "needs a test" item, not listed here. This bucket may legitimately be empty: say so.
    - **Needs a test**: partial support, behaviour not stated in the docs, behaviour that depends on your data or
@@ -80,6 +80,6 @@ A numbered list the team can run in a **test environment** against a Dragonfly i
 3. Persistence: restart test with snapshots in place of AOF; measure data loss window against their requirement.
 4. Each "needs a test" item above gets a concrete assertion.
 5. Client library smoke tests (connection pool, pipelining, TLS, auth, failover handling) against Dragonfly.
-6. Load test with their real mix (the `HEADROOM` load plan from the snapshot, if there is one) before any decision.
+6. Load test with their real traffic before any decision.
 
 State plainly that nothing here has been run and that no production system was touched.

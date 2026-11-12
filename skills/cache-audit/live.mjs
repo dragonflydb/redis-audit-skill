@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { mapInfo } from "./map-allowlist.mjs";
+import { BROKER_KEYS, CONFIG_SETTINGS } from "./instance-rules.mjs";
 import { parseInfo } from "./parse-info.mjs";
 import { classifyError, RedisError, RespClient, safeConnectError } from "./resp.mjs";
 import { busiestShardPct, parseExposition, scrapeText, shardCpu, shardMemory } from "./redis-cloud-prom.mjs";
@@ -219,6 +220,27 @@ export async function collectLive(opts) {
                     const r = await probe(["CONFIG", "GET", name]);
                     return Array.isArray(r) && r.length >= 2 && r[1] !== null && Number.isFinite(Number(r[1])) ? Number(r[1]) : undefined;
                 };
+                // Settings only (no values of keys). Any that the server refuses are simply left out and the rules say so.
+                const cfgText = async (name) => {
+                    const r = await probe(["CONFIG", "GET", name]);
+                    return Array.isArray(r) && r.length >= 2 && typeof r[1] === "string" && r[1].length < 64 ? r[1] : undefined;
+                };
+                const config = {};
+                for (const name of CONFIG_SETTINGS) {
+                    const v = await cfgText(name);
+                    if (v !== undefined)
+                        config[name] = v;
+                }
+                if (Object.keys(config).length)
+                    extras.config = config;
+                const broker = {};
+                for (const [name, cmd] of Object.entries(BROKER_KEYS)) {
+                    const n = await probe([...cmd]);
+                    if (typeof n === "number")
+                        broker[name] = n;
+                }
+                if (Object.keys(broker).length === Object.keys(BROKER_KEYS).length)
+                    extras.broker = broker;
                 extras.slowlog_slower_than_usec = await cfg("slowlog-log-slower-than");
                 extras.slowlog_max_len = await cfg("slowlog-max-len");
                 const db = await probe(["DBSIZE"]);

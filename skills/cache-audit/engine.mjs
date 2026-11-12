@@ -3,7 +3,9 @@ import { CLOUD_RULES } from "./cloud.mjs";
 import { derive } from "./derive.mjs";
 import { mapInfo } from "./map-allowlist.mjs";
 import { parseInfo } from "./parse-info.mjs";
+import { dragonflyFit } from "./dragonfly-signals.mjs";
 import { headroomRule } from "./headroom.mjs";
+import { INSTANCE_RULES } from "./instance-rules.mjs";
 import { DEFAULT_THRESHOLDS } from "./thresholds.mjs";
 import { classifyWorkload } from "./workload.mjs";
 /** Rules that compare two reads. With one read they must say so instead of reporting "nothing happened". */
@@ -13,7 +15,7 @@ const NEEDS_TWO_READS = new Set([
 ]);
 /** Findings about the key mix or hit rate can reflect a fresh start rather than steady state. */
 const YOUNG_SENSITIVE = new Set(["TTL-COVERAGE", "CACHE-HIT-RATE", "MEM-FRAG"]);
-export const ALL_RULES = [...RULES, headroomRule, ...CLOUD_RULES];
+export const ALL_RULES = [...RULES, ...INSTANCE_RULES, headroomRule, ...CLOUD_RULES];
 /** Rules that can answer from provider history alone, without INFO. */
 const CLOUD_AWARE = new Set(["OVERSIZED", "HEADROOM"]);
 function emptyNode() {
@@ -91,11 +93,14 @@ export function evaluate(snapshot, overrides = {}) {
         else
             findings.push({ ...per[0], node: undefined, summary: `${per[0].summary} (${nodes[0].id} shown; ${per[0].status === "ok" ? "ok" : "same status"} on all ${nodes.length} nodes)` });
     }
+    const fit = dragonflyFit({ snapshot, nodes, findings, t });
+    if (fit)
+        findings.push(fit);
     const counts = {
         firing: findings.filter((f) => f.status === "firing").length,
         ok: findings.filter((f) => f.status === "ok").length,
         insufficient_data: findings.filter((f) => f.status === "insufficient_data").length,
-        total: rules.length,
+        total: rules.length + (fit ? 1 : 0),
     };
     return { workload, findings, counts };
 }

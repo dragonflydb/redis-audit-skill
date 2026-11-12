@@ -15,6 +15,8 @@ export const DEFAULT_THRESHOLDS = {
     ttl_coverage_min_keys: 100, // heuristic
     cached_scripts_max: 1000, // Redis MEMORY DOCTOR
     fork_ms_per_gb_warn: 100, // Redis latency docs: ~10 ms/GB healthy, 240-420 ms/GB on old Xen
+    fork_headroom_pct: 90, // heuristic: RSS plus copy-on-write above 90% of RAM leaves no margin; no vendor number
+    fork_min_rss_bytes: 100 * 1024 * 1024, // heuristic: below this a fork time says nothing
     slow_on_command_usec: 1000, // heuristic: 1 ms per call for an O(N) command
     conn_churn_min_per_sec: 50, // heuristic
     oversized_peak_pct: 30, // product choice: no vendor publishes a downsizing threshold
@@ -25,4 +27,8 @@ export const DEFAULT_THRESHOLDS = {
     replication_lag_s: 5, // heuristic: no vendor gives a number
     cluster_skew_ratio: 1.5, // heuristic: no vendor publishes a number
     cluster_skew_min_ops: 100, // heuristic
+    evict_samples_target: 10, // Redis eviction docs: 10 is close to true LRU (default 5)
+    client_buffer_pct: 10, // heuristic: no source gives a number
+    df_self_inflicted_share: 0.1, // heuristic: O(N) commands taking over 10% of command time are a real cause of the CPU, a few calls are not
+    df_cpu_pct: 80, // a command thread at 80% of one core or more: one more traffic spike and it saturates; change with --thresholds
 };

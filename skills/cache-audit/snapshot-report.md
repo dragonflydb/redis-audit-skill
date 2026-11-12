@@ -17,10 +17,9 @@ them with their evidence and caveats. You do not add verdicts, and you do not in
   but not necessarily typical; `history_window` was measured over a Prometheus time series (`cloud.history_days` days of
   hourly maxima, from `--cloud prometheus`); `needs_history` cannot be concluded without that. Say which one you are using.
 - Suggest a benchmark in **Next step** only when a finding is firing (any severity: an info-level `OVERSIZED` counts, and the benchmark is of the
-  candidate size it names); never when everything is ok. The **Headroom load plan** is
-  different: it is part of the Headroom section and is shown whenever the user asked about traffic or capacity (or HEADROOM is
-  present), because it is a plan for them to run, not a recommendation to change anything. A benchmark here is of their current
-  setup or of the fix; whether Dragonfly is worth testing is decided only by Step 5 of the main instructions.
+  candidate size it names); never when everything is ok. A benchmark here is of their current setup or of the fix; whether Dragonfly is worth
+  testing is decided only by Step 5 of the main instructions. Do not write out a load-test recipe (tool commands, step multiples): the audit
+  reports what breaks first, and designing the test is theirs.
 - **Severity and confidence are two different things; report both as given and do not try to reconcile them.** Severity is how
   bad it would be if true; confidence is how sure the data makes us. "high severity, snapshot_only" is a valid combination.
 - Do not change anything and do not recommend changing production. Everything you suggest runs in a test environment.
@@ -31,7 +30,7 @@ them with their evidence and caveats. You do not add verdicts, and you do not in
 read with `--all-nodes` name `node-0..N`); one without applies to the whole instance. Also useful: `meta.workload` (cache / queue / mixed / unknown,
 with the evidence used), `nodes[0].derived` (rates over the sample window), `nodes[0].t1` (the allowlisted server
 values), `unavailable[]` (commands the server or provider blocked).
-`cache-audit doctor view <file>` prints the same summary as `cache-audit doctor` (including `load_plan` when `HEADROOM` fires, both hit rates, and uptime); `--full` prints everything.
+`cache-audit doctor view <file>` prints the same summary as `cache-audit doctor`; `--full` prints everything.
 If the summary has `young_instance:` the server was started recently (under an hour): key mix and hit rate may reflect a fresh start. Say so, call those findings unconfirmed, and recommend a re-run later. Do not state them as steady-state facts.
 
 Map the common questions to rule ids (anything else that fires is reported as given):
@@ -39,12 +38,13 @@ Map the common questions to rule ids (anything else that fires is reported as gi
 | Question | Findings to read |
 |---|---|
 | Is it oversized? | `OVERSIZED` (and `HEADROOM` for current margins) |
-| Is it evicting or nearly full? | `MEM-EVICTING`, `MEM-NEAR-MAX`, `MEM-OOM-WRITES`, `POLICY-MISMATCH`, `TTL-COVERAGE`; with history: `CLOUD-MEM`, `CLOUD-EVICTIONS`, `CLOUD-SWAP` |
+| Is it evicting or nearly full? | `MEM-EVICTING`, `MEM-NEAR-MAX`, `MEM-OOM-WRITES`, `POLICY-MISMATCH`, `TTL-COVERAGE`, `MAXMEM-UNSET` (no limit at all), `EVICT-SAMPLES` (few sampled keys), `BUF-OMEM` (client buffers), `CELERY-BROKER` (a Celery queue that can be evicted); with history: `CLOUD-MEM`, `CLOUD-EVICTIONS` |
 | How much traffic, and is it near the ceiling? | `THROUGHPUT` (ops/s, read/write split, network; says when the command thread is saturated), `CPU-MAIN`; with history: `CLOUD-THROUGHPUT` (peak and average ops/s, an implied ceiling when engine CPU is known), `CLOUD-CPU` |
-| Is latency high? | `LAT-COMMANDS` (O(N) commands, p99 against `--slo-ms` when the server offers a histogram), `LAT-MEAN` (mean server time per command), `LAT-SLOWLOG`, `LAT-FORK`, `CPU-MAIN`, `CONN-CHURN`; with history: `CLOUD-LATENCY` (provider-reported request latency, or engine time per command), `CLOUD-CPU`, `NET-THROTTLE`, `BURST-CREDITS` |
+| Is latency high? | `LAT-COMMANDS` (O(N) commands, p99 against `--slo-ms` when the server offers a histogram), `LAT-MEAN` (mean server time per command), `LAT-SLOWLOG`, `LAT-FORK`, `CPU-MAIN`, `CONN-CHURN`; with history: `CLOUD-LATENCY` (provider-reported request latency, or engine time per command), `CLOUD-CPU` |
+| Slow writes or stalls from persistence? | `PERSIST-CFG` (appendfsync always), `LAT-FORK`, `FORK-HEADROOM` |
 | Replication trouble? | `REPL-LAG`; with history: `CLOUD-REPL-LAG` |
 | Uneven load across shards? | `CLUSTER-SKEW` (needs `--all-nodes`); with provider history: `CLOUD-SKEW` |
-| Connection or network ceiling? | `CONN-NEAR-MAX`, `CLOUD-CONN` (also reports rejected connections), `NET-THROTTLE`, and the `network` margin in `HEADROOM` |
+| Connection or network ceiling? | `CONN-NEAR-MAX`, `CLOUD-CONN` (also reports rejected connections), and the `network` margin in `HEADROOM` |
 
 ## Report
 
@@ -71,7 +71,6 @@ Headroom
 - What breaks first: <resource from HEADROOM evidence.breaks_first> — <how far from the limit; use the fits_x values as
   rough multiples and say they come from a single window>
 - Not measured: network bandwidth and packet limits (cache-audit does not read them: compare observed bandwidth with the plan's limit).
-- Load plan (run in a TEST environment; this skill does not run it): <the HEADROOM finding's plan[], verbatim steps; the same list is `load_plan` in `cache-audit doctor view`>
 
 Next step: <only if something is firing: a benchmark against a test instance, or a specific code fix from the code review.
 Otherwise: say nothing needs doing.>
@@ -117,4 +116,4 @@ When both a snapshot and a code review exist, write ONE report, not two: the Rep
 
 Pairs: `TTL-COVERAGE` -> writes with no TTL; `CONN-CHURN` -> client or pool built per request; `CACHE-HIT-RATE` -> keys read but never
 written, or too short a TTL; `LAT-COMMANDS` -> the KEYS/HGETALL/SMEMBERS call; `MEM-EVICTING` -> unbounded key growth. Code findings with no matching
-snapshot rule go under `Other code findings`. End with the headroom load plan and the next step. Do not repeat the same evidence twice.
+snapshot rule go under `Other code findings`. End with the next step. Do not repeat the same evidence twice.

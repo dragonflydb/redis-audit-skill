@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import net from "node:net";
 import { describe, expect, it } from "./test-expect.mjs";
 import { RespClient } from "./resp.mjs";
-import { windowP } from "./histogram.mjs";
+import { windowP } from "./catalog.mjs";
 import { evaluate } from "./engine.mjs";
 import { buildSnapshot } from "./build.mjs";
 import { mapInfo } from "./map-allowlist.mjs";
@@ -140,23 +140,6 @@ describe("issues found by the scale matrix (2026-11-09)", () => {
         const f = finding(snap, "REPL-LAG");
         expect(f.status).toBe("firing");
         expect(f.summary).toMatch(/1 of 1 replica\(s\) disconnected/);
-    });
-    it("refused calls count as offered load in the headroom baseline", () => {
-        const snap = snapshotOf("redis");
-        snap.nodes[0].derived.rejected_per_sec = 40_000;
-        const plan = finding(snap, "HEADROOM").plan.join(" ");
-        expect(plan).toMatch(/40000\/s of it refused/);
-    });
-    it("read-only traffic is described as read-only, not as an invented write ratio", () => {
-        const snap = snapshotOf("redis");
-        const cw = snap.nodes[0].derived.command_window;
-        for (const k of Object.keys(cw))
-            if (k !== "get")
-                delete cw[k];
-        cw.get = { calls: 1000, usec_per_call: 1 };
-        const plan = finding(snap, "HEADROOM").plan.join(" ");
-        expect(plan).toMatch(/read-only traffic/);
-        expect(plan).toMatch(/--ratio=0:1/);
     });
     it("fragmentation is not judged on tiny datasets", () => {
         const snap = snapshotOf("redis");

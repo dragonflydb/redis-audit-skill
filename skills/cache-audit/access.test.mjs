@@ -1,5 +1,5 @@
 import { describe, expect, it } from "./test-expect.mjs";
-import { aclFor } from "./doctor-acl.mjs";
+import { aclFor } from "./doctor-access.mjs";
 import { ACCESS, accessView } from "./doctor-access.mjs";
 describe("doctor access", () => {
     it("covers every way teams run it, and says how far each path was tested", () => {

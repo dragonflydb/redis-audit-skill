@@ -1,37 +1,38 @@
 import { AxiError } from "./axi.mjs";
 import { createInterface } from "node:readline";
 import { flagHelp, parseFlags, wantsHelp } from "./flags.mjs";
-import { tilde } from "./tilde.mjs";
-import { defaultDeps } from "./credentials.mjs";
 import { buildUrl, listProfiles, PROFILE_NAME, removeProfile, upsertProfile } from "./profiles.mjs";
-import { parseRedisUrl } from "./url.mjs";
+import { defaultDeps, parseRedisUrl, tilde } from "./credentials.mjs";
 import { normalizeEndpoint } from "./redis-cloud-prom.mjs";
+import { baseUrl, parseSelector } from "./cloud-prometheus.mjs";
 import { providerHint } from "./build.mjs";
 const FLAGS = {
     remove: { type: "boolean", desc: "delete the saved connection <name> instead of saving one. Needs no terminal; deleting one that is not there is a no-op" },
     url: { type: "string", desc: "redis:// or rediss:// URL WITHOUT the password (you are asked for it, hidden). Prompted if omitted" },
+    "prometheus-url": { type: "string", desc: "the query URL of a Prometheus (or Mimir, Thanos, Grafana Cloud) that scrapes this Redis, WITHOUT credentials: saved with the connection so one `doctor` run also reads 14 days of history. Prompted if omitted (Enter skips)" },
     prometheus: { type: "string", desc: "Redis Cloud Pro: address of the subscription's Prometheus endpoint (Metrics tab, Connect to Prometheus), e.g. 10.0.0.12:8070. It has no password: it is the only way to read CPU. Prompted for Redis Cloud hosts" },
 };
 const LOGIN_HELP = `cache-audit login — save a Redis connection once, in your own terminal, so an agent can use it by name.
 
 usage:
   cache-audit login                 list saved profile names (never their contents)
-  cache-audit login <name>          ask for the URL and password (hidden), save them as profile <name>
+  cache-audit login <name>          ask for the URL and password (hidden), and for a Prometheus that scrapes it (optional), save them as profile <name>
   cache-audit login --remove <name> delete the saved connection <name> (no terminal needed)
 
 The password is typed into a hidden prompt: it is never a flag, never printed and never seen by a coding agent.
 It is stored in ~/.config/cache-audit/credentials (mode 600). Use it with: cache-audit doctor --profile <name>
 Saving needs an interactive terminal: use a separate terminal window. An agent's shell escape may not provide one; if it prints NEEDS_TERMINAL, use a separate window.
 Removing needs no terminal.
-A Redis that a team scrapes with Prometheus needs no login at all: cache-audit doctor --cloud prometheus reads the metrics with a token file.
+If a Prometheus scrapes this Redis, give its query URL and how to log in to it (basic auth or a token, typed hidden) when asked, or press Enter to skip.
+Then \`doctor --profile <name>\` reads the live instance and 14 days of history in one run. Without a login, \`doctor --cloud prometheus\` reads history alone with a token file.
 
 flags:
 ${flagHelp(FLAGS)}
 
 examples:
-  cache-audit login prod
+  cache-audit login audit
   cache-audit login staging --url rediss://cache.internal:6380
-  cache-audit login --remove prod
+  cache-audit login --remove audit
   cache-audit login`;
 function ask(prompt) {
     const rl = createInterface({ input: process.stdin, output: process.stderr, terminal: true });
@@ -108,7 +109,7 @@ export async function loginCommand(args) {
         };
     }
     if (!PROFILE_NAME.test(name)) {
-        throw new AxiError("profile names use letters, digits, dot, dash and underscore (up to 40)", "VALIDATION_ERROR", ["cache-audit login prod"]);
+        throw new AxiError("profile names use letters, digits, dot, dash and underscore (up to 40)", "VALIDATION_ERROR", ["cache-audit login audit"]);
     }
     if (!process.stdin.isTTY || !process.stderr.isTTY) {
         throw new AxiError("`cache-audit login` needs an interactive terminal so the password is never visible to anything else", "NEEDS_TERMINAL", [
@@ -148,9 +149,44 @@ export async function loginCommand(args) {
             }
         }
     }
-    const { replaced } = upsertProfile(path, name, buildUrl(target), { prometheus });
+    let promQuery;
+    const rawProm = flags["prometheus-url"] ?? (await ask("Prometheus that scrapes this Redis: its query URL, like https://prometheus.example.com:9090 (Enter to skip): "));
+    if (rawProm) {
+        let url;
+        try {
+            url = baseUrl(rawProm);
+        }
+        catch (e) {
+            throw new AxiError(e.message, "BAD_PROMETHEUS_URL", ["use the base of the query API, without credentials, e.g. https://prometheus.example.com:9090, or press Enter to skip"]);
+        }
+        let basic;
+        let token;
+        const user = await ask("Prometheus username for basic auth (Enter if none, or if it uses a token): ");
+        if (user) {
+            const pw = await askHidden("Prometheus password (hidden): ");
+            basic = `${user}:${pw}`;
+        }
+        else {
+            const t = await askHidden("Prometheus bearer token (hidden, Enter for none): ");
+            if (t)
+                token = t;
+        }
+        const tenant = await ask("Prometheus tenant id (Enter if none; only for multi-tenant Mimir): ");
+        const rawSel = await ask('Label that picks this Redis, like job="redis-orders" (Enter if unsure): ');
+        let selector;
+        if (rawSel) {
+            try {
+                selector = parseSelector(rawSel);
+            }
+            catch (e) {
+                throw new AxiError(e.message, "BAD_PROMETHEUS_SELECTOR", ['e.g. job="redis-orders", or press Enter to let cache-audit list what reports there']);
+            }
+        }
+        promQuery = { url, basic, token, tenant: tenant || undefined, selector };
+    }
+    const { replaced } = upsertProfile(path, name, buildUrl(target), { prometheus, promQuery });
     return {
-        saved: { profile: name, file: tilde(path), mode: "600", replaced, ...(prometheus ? { redis_cloud_prometheus: "saved (used for CPU when cache-audit runs inside the peered network)" } : {}) },
+        saved: { profile: name, file: tilde(path), mode: "600", replaced, ...(promQuery ? { prometheus_history: "saved (doctor --profile also reads 14 days of history)" } : {}), ...(prometheus ? { redis_cloud_prometheus: "saved (used for CPU when cache-audit runs inside the peered network)" } : {}) },
         help: [`Run \`cache-audit doctor --profile ${name}\` (an agent can run this: it only needs the name)`],
     };
 }

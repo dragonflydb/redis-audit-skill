@@ -24,7 +24,7 @@ describe("the cache-audit skill follows the Agent Skills spec", () => {
     });
     it("every reference the instructions load exists, and every reference is used", () => {
         const text = read("SKILL.md");
-        const named = new Set([...text.matchAll(/[Ll]oad `([a-z-]+)`(?:\s+and\s+`([a-z-]+)`)?/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean));
+        const named = new Set([...text.matchAll(/[Ll]oad `([A-Za-z-]+)`(?:\s+and\s+`([A-Za-z-]+)`)?/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean));
         for (const n of named)
             expect(existsSync(join(skill, `${n}.md`)), n).toBe(true);
         for (const f of refs)
@@ -52,7 +52,7 @@ describe("the cache-audit skill follows the Agent Skills spec", () => {
         expect(all).not.toMatch(/(?<!not )(?<!never )\bask (the user |them )?for (a |their |the )?(redis )?(url or )?(password|api key|token)/i);
     });
     it("reads the same in any agent: no harness is named outside the CLI reference", () => {
-        for (const f of ["SKILL.md", ...refs.filter((r) => r !== "cli.md").map((r) => r)]) {
+        for (const f of ["SKILL.md", ...refs.filter((r) => r !== "CLI.md").map((r) => r)]) {
             expect(read(f), f).not.toMatch(/claude|cursor|codex|copilot|windsurf|gemini|anthropic/i);
         }
     });

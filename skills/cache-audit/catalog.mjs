@@ -1,7 +1,5 @@
-import { READ_CMDS, WRITE_CMDS } from "./commands.mjs";
-import { cpuLimitPct, AUDIT_OWN_COMMANDS } from "./derive.mjs";
+import { cpuLimitPct, AUDIT_OWN_COMMANDS, READ_CMDS, WRITE_CMDS } from "./derive.mjs";
 import { cloudOversized } from "./cloud.mjs";
-import { windowP } from "./histogram.mjs";
 import { SRC } from "./sources.mjs";
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -316,7 +314,7 @@ export const RULES = [
             }
             const need = ((m.used_memory_rss + cow) / ram) * 100;
             const evidence = { rss_plus_cow_pct_of_ram: pct(need), rdb_last_cow_mb: pct(cow / MB) };
-            if (need > 90) {
+            if (need > c.t.fork_headroom_pct) {
                 return {
                     status: "firing",
                     severity: "warn",
@@ -351,7 +349,7 @@ export const RULES = [
             }
             const cpu = dd.cpu_main_pct;
             if (cpu === undefined)
-                return idk("CPU counters not reported");
+                return idk("not measurable here: this deployment reports no CPU (Redis Cloud free and Upstash do not). To measure it, save the Prometheus that scrapes this Redis with `cache-audit login` (redis_exporter, or Redis Cloud Pro's port 8070 endpoint), or run on a host you can read");
             const src = c.node.derived.cpu_source;
             const evidence = { cpu_pct_of_one_core: pct(cpu), source: src, window_s: c.node.derived.window_s };
             const caveat = src === "redis_cloud_prometheus"
@@ -617,7 +615,7 @@ export const RULES = [
                 return ok("does not apply: Dragonfly snapshots without fork(), so there is no fork pause", "snapshot_only");
             const fork = c.node.t1.stats.latest_fork_usec;
             const rss = c.node.t1.memory.used_memory_rss;
-            if (fork === undefined || rss === undefined || rss < 100 * MB)
+            if (fork === undefined || rss === undefined || rss < c.t.fork_min_rss_bytes)
                 return idk("no fork recorded, or the dataset is too small to judge");
             const msPerGb = fork / 1000 / (rss / GB);
             const evidence = { latest_fork_ms: pct(fork / 1000), ms_per_gb: pct(msPerGb, 0) };
@@ -821,3 +819,30 @@ export const RULES = [
         },
     },
 ];
+
+/** Cumulative count at or below `ub`: the count of the nearest listed bucket that is not above it (0 if there is none). */
+function cumulativeAt(h, ub) {
+    let c = 0;
+    for (const [bound, count] of h) {
+        if (bound > ub)
+            break;
+        c = count;
+    }
+    return c;
+}
+/** The p-th percentile (usec upper bound) of the commands that ran between the two reads. */
+export function windowP(h0, h1, p) {
+    if (!h1 || h1.length === 0)
+        return undefined;
+    const before = [...(h0 ?? [])].sort((a, b) => a[0] - b[0]);
+    const after = [...h1].sort((a, b) => a[0] - b[0]);
+    const delta = after.map(([ub, c]) => [ub, c - cumulativeAt(before, ub)]);
+    const total = delta[delta.length - 1][1];
+    if (total <= 0)
+        return undefined;
+    const want = total * p;
+    for (const [ub, c] of delta)
+        if (c >= want)
+            return ub;
+    return delta[delta.length - 1][0];
+}

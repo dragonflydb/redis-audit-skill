@@ -9,8 +9,8 @@ export const ACCESS = {
     "self-hosted": {
         title: "Self-hosted Redis (VM, Kubernetes, Docker)",
         run: [
-            "cache-audit login prod   (once, in your own terminal: URL and a hidden password prompt, stored chmod 600)",
-            "cache-audit doctor --profile prod",
+            "cache-audit login audit   (once, in your own terminal: URL and a hidden password prompt, stored chmod 600)",
+            "cache-audit doctor --profile audit",
         ],
         needs: [
             "network: a TCP path from where cache-audit runs to the Redis port (directly, a VPN, `kubectl port-forward`, or SSH -L; add --tls-servername <real host> through a tunnel)",
@@ -66,23 +66,21 @@ export const ACCESS = {
             "the database's password (a read-only token is not a Redis user: there is no ACL to create, so use `cache-audit login`, never the chat)",
             "what INFO returns (seen on a free database, Redis 8.4.0 compatible): 34 fields, with no CPU, uptime, role, network bytes or Replication section. CPU therefore stays unknown and no CPU-bound or Dragonfly finding can be made",
             "memory: INFO's used_memory is a stub (0) and maxmemory a fixed 64 MB, so cache-audit uses Upstash's own total_data_size against max_data_size (the plan's data limit) instead",
-            "throughput: max_ops_per_sec in INFO is the plan's limit; the THROUGHPUT check shows how close the traffic is to it and fires at 80%",
+            "throughput: max_ops_per_sec in INFO is the plan's limit; the THROUGHPUT check shows how close the traffic is to it and fires at 90%",
             "refused: SLOWLOG, LATENCY and ROLE ('Command is not available'); CONFIG GET answers empty. Latency checks that need them are 'insufficient data'",
         ],
         never: NEVER_COMMON,
         tested: "one live probe of a free database (Redis 8.4.0 compatible, TLS, default user, nearly idle); not under load, and paid plans may report different fields",
     },
     "hosted-other": {
-        title: "Other hosted services (Dragonfly Cloud, Heroku, OCI Cache)",
+        title: "Other hosted services (for example Dragonfly Cloud)",
         run: ["cache-audit login <name>   (the service's endpoint, TLS)", "cache-audit doctor --profile <name>"],
         needs: [
             "a live connection reads whatever INFO returns; none of these services was tested, and what each returns is mostly unconfirmed",
             "Dragonfly Cloud: a Prometheus scrape endpoint with a read-only 'Read Metrics' API key has every factor including CPU. It is a scrape endpoint, not a query API, so cache-audit does not read it directly; if you forward it to your own Prometheus or Grafana Cloud, `--cloud prometheus` reads it",
-            "Heroku Key-Value has only log lines, and OCI Cache has no throughput or latency metrics",
-            "OCI blocks CONFIG SET and REWRITE, so cache-audit assumes documented defaults for settings it cannot read",
         ],
         never: NEVER_COMMON,
-        tested: "not tested against any of these services; see deployments.md (in the skill folder) for the sources and what is unconfirmed",
+        tested: "not tested against any of these services; see DEPLOYMENTS.md (in the skill folder) for the sources and what is unconfirmed",
     },
     "sre-managed": {
         title: "Someone else runs it (SRE or platform team), and you have no credentials",
@@ -127,4 +125,68 @@ export function accessView(which) {
         tested: a.tested,
         ...(which === "sre-managed" ? { message_to_send: REQUEST } : {}),
     };
+}
+
+function major(version) {
+    const m = /^(\d+)/.exec(version ?? "");
+    return m ? Number(m[1]) : 7;
+}
+/**
+ * Minimal read-only permissions for the commands cache-audit sends. One unknown command name makes the whole
+ * ACL SETUSER fail, so version- and provider-specific lines are generated rather than hand-copied.
+ */
+export function aclFor(provider, engine, version) {
+    const v7 = major(version) >= 7;
+    const subs = [
+        "+ping",
+        "+info",
+        "+dbsize",
+        "+role",
+        "+slowlog|len",
+        "+latency|latest",
+        ...(v7 ? ["+latency|histogram"] : []),
+        "+cluster|info",
+        ...(v7 ? ["+cluster|shards"] : []),
+    ];
+    switch (provider) {
+        case "self":
+            return {
+                provider,
+                engine,
+                version,
+                applies_with: "redis-cli as an admin user",
+                access_string: `ACL SETUSER cache-audit on >REPLACE_WITH_ACL_GENPASS_OUTPUT resetkeys resetchannels -@all ${subs.join(" ")}`,
+                notes: [
+                    "generate the password with ACL GENPASS and keep it out of the chat; give cache-audit a --profile or --password-file instead",
+                    "the user has no key access: -@all with resetkeys means it can run INFO-style commands but never read a key",
+                    "SLOWLOG GET and CLIENT LIST are intentionally not granted (they reveal keys and client addresses)",
+                    "CONFIG GET is intentionally not granted: an ACL cannot limit it to some parameters, so it would let this user read requirepass and masterauth. cache-audit reads what it needs from INFO and assumes documented defaults for the slow-log settings",
+                    ...(v7 ? [] : ["Redis below 7.0 has no LATENCY HISTOGRAM or CLUSTER SHARDS; they are omitted"]),
+                ],
+            };
+        case "dragonfly":
+            return {
+                provider,
+                engine: "dragonfly",
+                version,
+                applies_with: "redis-cli against Dragonfly as an admin user",
+                access_string: "ACL SETUSER cache-audit on >REPLACE_WITH_A_LONG_RANDOM_PASSWORD resetkeys resetchannels -@all +ping +info +dbsize +role",
+                notes: [
+                    "Dragonfly's ACL does not accept command|subcommand rules (tested on df-v2.1), so SLOWLOG, LATENCY and CLUSTER are left out: granting them whole would allow SLOWLOG GET, which returns key names and values",
+                    "without SLOWLOG LEN the slow-log check reports that it could not run; Dragonfly has no LATENCY HISTOGRAM anyway, so mean time per command comes from INFO",
+                    "generate the password yourself (for example openssl rand -base64 24) and keep it out of the chat; give cache-audit a --profile or --password-file",
+                ],
+            };
+        case "redis-cloud":
+            return {
+                provider,
+                engine,
+                version,
+                applies_with: "Redis Cloud console (Data Access Control)",
+                notes: [
+                    "ACL SETUSER is not supported on Redis Cloud; create a read-only role and user in the console",
+                    "LATENCY LATEST and ROLE are not supported there; cache-audit records them as unsupported",
+                ],
+            };
+    }
 }

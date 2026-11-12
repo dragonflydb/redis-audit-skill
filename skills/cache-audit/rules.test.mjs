@@ -46,16 +46,13 @@ describe("no invented savings", () => {
     });
 });
 describe("headroom", () => {
-    it("high memory + high evictions: memory breaks before CPU, with a test-environment load plan", () => {
+    it("high memory + high evictions: memory breaks before CPU", () => {
         const ev = evaluate(highMemEvicting());
         const h = get(ev, "HEADROOM");
         expect(h.evidence?.breaks_first).toBe("memory");
         expect(h.summary).toMatch(/^memory breaks first/);
         expect(h.status).toBe("firing");
-        expect(h.plan?.length).toBeGreaterThan(3);
-        expect(h.plan.join("\n")).toMatch(/TEST environment/);
-        expect(h.plan.join("\n")).toMatch(/memtier_benchmark/);
-        expect(h.plan.join("\n")).not.toMatch(/CONFIG SET|FLUSH|production instance/);
+        expect(h.plan).toBeUndefined(); // the audit reports what breaks first; it does not hand out a load-test recipe
         expect(h.evidence?.network).toMatch(/not measured/);
     });
     it("a mostly idle, mostly empty instance has plenty of headroom", () => {

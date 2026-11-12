@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { READ_CMDS, WRITE_CMDS } from "./commands.mjs";
+import { READ_CMDS, WRITE_CMDS } from "./derive.mjs";
 import { AUDIT_OWN_COMMANDS } from "./derive.mjs";
-import { aggregate } from "./cloud-types.mjs";
+import { aggregate } from "./cloud.mjs";
 import { getJson, HttpError } from "./http.mjs";
 import { CollectError } from "./live.mjs";
 const HOUR = 3600;
@@ -51,12 +51,13 @@ export async function collectPrometheus(opts) {
     const env = opts.env ?? process.env;
     const headers = {};
     let token = "";
-    if (opts.tokenFile && opts.basicFile)
-        throw new CollectError("pass one of --prometheus-token-file and --prometheus-basic-file", "VALIDATION_ERROR");
-    if (opts.basicFile)
-        headers.authorization = `Basic ${Buffer.from(readSecret(opts.basicFile, "user:password")).toString("base64")}`;
+    if ([opts.tokenFile, opts.basicFile, opts.basic, opts.token].filter(Boolean).length > 1)
+        throw new CollectError("give one way to log in to the Prometheus: a token file, a basic-auth file, or what a saved login holds", "VALIDATION_ERROR");
+    // `basic` ("user:password") and `token` are values a saved login holds; the files are for a one-off run.
+    if (opts.basicFile || opts.basic)
+        headers.authorization = `Basic ${Buffer.from(opts.basic ?? readSecret(opts.basicFile, "user:password")).toString("base64")}`;
     else
-        token = opts.tokenFile ? readSecret(opts.tokenFile, "the token") : (env.CACHE_AUDIT_PROMETHEUS_TOKEN ?? "");
+        token = opts.token ?? (opts.tokenFile ? readSecret(opts.tokenFile, "the token") : (env.CACHE_AUDIT_PROMETHEUS_TOKEN ?? ""));
     if (opts.tenant)
         headers["x-scope-orgid"] = opts.tenant;
     const call = async (path, params) => {
@@ -196,6 +197,26 @@ export async function collectPrometheus(opts) {
     };
     const roles = await roleOf();
     const first = infoOf(instances[0]);
+    // Which commands ran over the whole window (names and counts only). Without INFO this is how the Dragonfly check learns whether anything in use
+    // is unsupported there, and whether KEYS is in use. Best effort: a Prometheus that refuses a 14-day increase just leaves it out.
+    let commands;
+    if (flavor === "redis") {
+        try {
+            const r = await instant(`sum by (cmd) (increase(redis_commands_total${braces(sel)}[${Math.max(1, Math.round(opts.days))}d])) > 0`);
+            const seen = {};
+            for (const s of r.slice(0, 400)) {
+                const name = String(s.metric?.cmd ?? "");
+                const n = Math.round(Number(s.value?.[1]));
+                if (/^[a-z0-9_|.-]{1,64}$/.test(name) && Number.isFinite(n) && n > 0)
+                    seen[name] = n;
+            }
+            if (Object.keys(seen).length)
+                commands = seen;
+        }
+        catch { /* history for commands is optional */ }
+        if (!commands)
+            notes.push("the commands that ran were not readable from redis_commands_total, so command-based checks (unsupported commands, KEYS) cannot be judged from this Prometheus");
+    }
     const maxMem = await instant(`${flavor === "redis" ? "redis_memory_max_bytes" : flavor === "rediscloud" ? "redis_server_maxmemory" : "dragonfly_memory_max_bytes"}${braces(sel)}`);
     const limits = maxMem.map((s) => Number(s.value?.[1])).filter((v) => Number.isFinite(v) && v > 0);
     let shard = 0;
@@ -233,6 +254,7 @@ export async function collectPrometheus(opts) {
         node_maxmemory: limits.length ? Math.max(...limits) : undefined,
         node_memory_gib: limits.length ? Math.round((Math.max(...limits) / 1024 ** 3) * 10) / 10 : undefined,
         cluster_mode: flavor === "redis" ? (first.redis_mode === "cluster" ? "enabled" : first.redis_mode === "standalone" ? "disabled" : undefined) : undefined,
+        ...(commands ? { commands } : {}),
         shards: Math.max(1, primaries),
         replicas_per_shard: primaries > 0 ? Math.round((nodes.length - primaries) / primaries) : undefined,
         parameters: { maxmemory_policy: policy, source: policy ? { maxmemory_policy: "read" } : {} },

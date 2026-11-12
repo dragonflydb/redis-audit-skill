@@ -85,5 +85,5 @@ Agent behaviour: the skill was run by independent agents on fixture repos and sn
 
 ## Dragonfly compatibility
 
-`dragonfly-compat.md` (next to this file) records what the Dragonfly docs state, with URLs and the date they were read.
-Items the docs do not state (Sentinel, Redis RDB import, cross-slot behaviour, ...) are classified "needs a test", never "works".
+`DRAGONFLY-COMPAT.md` (next to this file) records what the Dragonfly docs state, with URLs and the date they were read.
+Items the docs do not state (Sentinel, Redis RDB import, cross-slot behaviour,...) are classified "needs a test", never "works".

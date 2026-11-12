@@ -21,6 +21,20 @@ export function buildUrl(t) {
     return `${t.tls ? "rediss" : "redis"}://${auth}${host}:${t.port}`;
 }
 /** Adds or replaces one [name] section and keeps every other line as it was. The file is always mode 0600 in a 0700 directory. */
+const oneLine = (v) => {
+    if (/[\r\n]/.test(v)) throw new Error("a saved value cannot contain a line break");
+    return v;
+};
+/** The Prometheus that scrapes this Redis (query URL and how to log in to it), saved next to the connection. */
+function promLines(q) {
+    if (!q || !q.url) return [];
+    const out = [`prometheus_url=${oneLine(q.url)}`];
+    if (q.basic) out.push(`prometheus_basic=${oneLine(q.basic)}`);
+    if (q.token) out.push(`prometheus_token=${oneLine(q.token)}`);
+    if (q.tenant) out.push(`prometheus_tenant=${oneLine(q.tenant)}`);
+    if (q.selector) out.push(`prometheus_selector=${oneLine(q.selector)}`);
+    return out;
+}
 export function upsertProfile(path, name, url, extra = {}) {
     const lines = existsSync(path) ? readFileSync(path, "utf8").split(/\r?\n/) : [];
     const out = [];
@@ -42,7 +56,7 @@ export function upsertProfile(path, name, url, extra = {}) {
         out.pop();
     if (out.length)
         out.push("");
-    out.push(`[${name}]`, `url=${url}`, ...(extra.prometheus ? [`prometheus=${extra.prometheus}`] : []), "");
+    out.push(`[${name}]`, `url=${url}`, ...(extra.prometheus ? [`prometheus=${extra.prometheus}`] : []), ...promLines(extra.promQuery), "");
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     writeFileSync(path, out.join("\n"), { mode: 0o600 });
     chmodSync(path, 0o600);

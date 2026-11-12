@@ -40,7 +40,8 @@ export function instructionsCommand(args) {
   const print = (text) => process.stdout.write(text.endsWith("\n") ? text : `${text}\n`);
   const names = references();
   if (typeof flags.ref === "string") {
-    const want = flags.ref.replace(/\.md$/, "");
+    const given = flags.ref.replace(/\.md$/, "");
+    const want = names.find((n) => n.toLowerCase() === given.toLowerCase()) ?? given;
     if (!names.includes(want)) throw new AxiError(`no reference named ${flags.ref}`, "VALIDATION_ERROR", [`references: ${names.join(", ")}`]);
     print(readFileSync(join(SKILL_DIR, `${want}.md`), "utf8"));
     return {};

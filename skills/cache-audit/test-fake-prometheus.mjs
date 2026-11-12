@@ -82,6 +82,8 @@ export async function startPromFake(o) {
                 return vector(() => ({ metric: { version: "df-v1.30.0" }, v: "1" }));
             if (q.startsWith("dragonfly_master"))
                 return vector((i) => ({ v: i.role === "slave" ? "0" : "1" }));
+            if (q.startsWith("sum by (cmd)"))
+                return send(200, { status: "success", data: { resultType: "vector", result: Object.entries(o.commands ?? { get: 1_000_000, set: 300_000 }).map(([cmd, n]) => ({ metric: { cmd }, value: [1, String(n)] })) } });
             if (q.startsWith("redis_memory_max_bytes") || q.startsWith("dragonfly_memory_max_bytes"))
                 return vector(() => ({ v: String(8 * 1024 ** 3) }));
             return send(200, { status: "success", data: { resultType: "vector", result: [] } });
@@ -132,7 +134,7 @@ export async function startPromFake(o) {
         let lo = 0;
         const m = (name) => q.includes(name);
         if (m("redis_cpu_user_main_thread"))
-            [hi, lo] = o.noMainThreadCpu ? [0, 0] : [72, 40];
+            [hi, lo] = o.noMainThreadCpu ? [0, 0] : [o.cpuHi ?? 72, 40];
         else if (m("redis_cpu_user_seconds"))
             [hi, lo] = [0, 0];
         else if (m("memory_used_bytes"))

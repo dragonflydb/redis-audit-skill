@@ -1,9 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import { tilde } from "./tilde.mjs";
-import { parseRedisUrl } from "./url.mjs";
+import { join, sep } from "node:path";
 export class CredentialError extends Error {
     code;
     help;
@@ -67,6 +65,7 @@ export function resolveTarget(input, deps = defaultDeps) {
     let source = "";
     let tlsCa;
     let prometheus;
+    let promQuery;
     let password;
     let username = input.user;
     const fromUrl = (url, src) => {
@@ -110,6 +109,8 @@ export function resolveTarget(input, deps = defaultDeps) {
         }
         tlsCa = sec.ca;
         prometheus = sec.prometheus;
+        if (sec.prometheus_url)
+            promQuery = { url: sec.prometheus_url, basic: sec.prometheus_basic, token: sec.prometheus_token, tenant: sec.prometheus_tenant, selector: sec.prometheus_selector };
     }
     else if (input.urlFile) {
         fromUrl(readSecretFile(input.urlFile, "url file"), "url-file");
@@ -165,5 +166,35 @@ export function resolveTarget(input, deps = defaultDeps) {
         source,
         tlsCa,
         prometheus,
+        promQuery,
+    };
+}
+
+/** Show a path under the home directory as ~/..., and leave every other path untouched. */
+export function tilde(p) {
+    const h = homedir();
+    return p === h || p.startsWith(h + sep) ? `~${p.slice(h.length)}` : p;
+}
+
+/** Parse redis:// and rediss:// URLs. Throws a message that never includes the URL itself. */
+export function parseRedisUrl(raw) {
+    let u;
+    try {
+        u = new URL(raw);
+    }
+    catch {
+        throw new Error("not a valid redis:// or rediss:// URL");
+    }
+    if (u.protocol !== "redis:" && u.protocol !== "rediss:") {
+        throw new Error("URL scheme must be redis:// or rediss://");
+    }
+    if (!u.hostname)
+        throw new Error("URL has no host");
+    return {
+        host: u.hostname.replace(/^\[|\]$/g, ""),
+        port: u.port ? Number(u.port) : 6379,
+        username: u.username ? decodeURIComponent(u.username) : undefined,
+        password: u.password ? decodeURIComponent(u.password) : undefined,
+        tls: u.protocol === "rediss:",
     };
 }

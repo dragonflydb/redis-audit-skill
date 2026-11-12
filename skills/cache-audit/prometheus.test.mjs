@@ -52,7 +52,6 @@ describe("prometheus: redis_exporter (Redis)", () => {
         expect(f(s, "CLOUD-LATENCY")).toMatchObject({ status: "firing" });
         expect(f(s, "CLOUD-CPU")).toMatchObject({ status: "firing", severity: "warn" }); // 72% of one core is over the warn line
         expect(f(s, "CLOUD-MEM").status).toBe("ok");
-        expect(JSON.stringify(f(s, "HEADROOM"))).toMatch(/1 write per 4 reads/);
     });
     it("says so when the exporter reports no main-thread CPU, instead of guessing", async () => {
         const { data } = await run({ flavor: "redis", noMainThreadCpu: true });
@@ -78,6 +77,29 @@ describe("prometheus: redis_exporter (Redis)", () => {
         expect(data.notes.join(" ")).toMatch(/only \d\.\d days of metrics/);
     });
 });
+describe("prometheus only: the Dragonfly check without a live Redis", () => {
+    const dfFit = async (o) => f(analyse((await run({ flavor: "redis", ...o })).data), "DF-FIT");
+    it("reads which commands ran, and a busy command thread with a clean command mix is worth a test, with the unchecked parts named", async () => {
+        const { data } = await run({ flavor: "redis" });
+        expect(data.commands).toMatchObject({ get: 1_000_000, set: 300_000 });
+        const fit = await dfFit({ cpuHi: 95 });
+        expect(fit.status).toBe("firing");
+        expect(fit.confidence).toBe("needs_history");
+        expect(fit.caveat).toMatch(/Prometheus only/);
+    });
+    it("is silent when the command thread is not busy", async () => {
+        expect((await dfFit({ cpuHi: 40 })).summary).toMatch(/^Dragonfly not indicated: .*below 80%/);
+    });
+    it("stays silent when an unsupported command ran or KEYS is in use", async () => {
+        expect((await dfFit({ cpuHi: 95, commands: { get: 5, fcall: 40 } })).summary).toMatch(/unsupported on Dragonfly: fcall/);
+        expect((await dfFit({ cpuHi: 95, commands: { get: 5, keys: 40 } })).summary).toMatch(/self-inflicted.*KEYS/);
+    });
+    it("cannot rule out unsupported commands when none could be read, so it does not recommend", async () => {
+        const fit = await dfFit({ cpuHi: 95, commands: {} });
+        expect(fit.status).toBe("insufficient_data");
+    });
+});
+
 describe("prometheus: Dragonfly's own /metrics", () => {
     it("reads throughput, network, memory and evictions, and is honest that CPU and latency are not exposed", async () => {
         const { data } = await run({ flavor: "dragonfly", instances: [{ instance: "df-1:6379", job: "dragonfly" }] });

@@ -41,7 +41,15 @@ const CONFIG_GET_PARAMS = new Set([
     "repl-backlog-size",
     "io-threads",
     "reserved-memory-percent",
+    "maxmemory-samples",
+    "maxmemory-clients",
+    "lazyfree-lazy-eviction",
+    "lazyfree-lazy-expire",
+    "lazyfree-lazy-user-del",
+    "lazyfree-lazy-server-del",
+    "activedefrag",
 ]);
+const BROKER_SIZE_KEYS = { llen: "celery", zcard: "unacked_index", hlen: "unacked" };
 const BANNED_HINTS = {
     "slowlog get": "SLOWLOG GET returns command arguments (keys and values); use SLOWLOG LEN",
     "client list": "CLIENT LIST reveals client addresses and names",
@@ -99,6 +107,11 @@ export function checkCommand(args) {
             return sub === "get-master-addr-by-name" && rest.length === 1 && /^[A-Za-z0-9._:-]{1,128}$/.test(rest[0])
                 ? ALLOW
                 : deny("only SENTINEL GET-MASTER-ADDR-BY-NAME <name> is allowed");
+        case "llen":
+        case "zcard":
+        case "hlen":
+            // Sizes of Celery's default queue and bookkeeping keys only (CELERY-BROKER). Never contents, never any other key.
+            return args.length === 2 && BROKER_SIZE_KEYS[name] === args[1] ? ALLOW : deny(`${name.toUpperCase()} is only allowed on Celery's default broker keys`);
         case "config":
             if (sub === "get" && rest.length === 1 && CONFIG_GET_PARAMS.has(rest[0].toLowerCase())) {
                 return ALLOW;
@@ -119,6 +132,8 @@ export const COMMAND_PLAN = [
     { command: "SLOWLOG LEN", purpose: "number of slow commands (not their contents)" },
     { command: "CONFIG GET slowlog-log-slower-than, slowlog-max-len", purpose: "the slow-log threshold and ring size, so new entries are counted correctly (not granted to the minimal ACL user and refused by some hosted services: documented defaults are assumed then)" },
     { command: "CONFIG GET maxclients", purpose: "only when INFO does not report maxclients (older Redis, Dragonfly); the connection-limit check says so if it is refused" },
+    { command: "CONFIG GET appendonly, appendfsync, save, io-threads, maxmemory-samples, maxmemory-clients, lazyfree-*, activedefrag", purpose: "persistence, threading and eviction settings (settings only; refused by some hosted services, and the rules that need them say so)" },
+    { command: "LLEN celery, ZCARD unacked_index, HLEN unacked", purpose: "sizes (numbers only) of Celery's default queue and bookkeeping keys, to see whether a broker shares this instance; no contents, no other key" },
     { command: "CLUSTER INFO", purpose: "cluster state, if cluster mode is on" },
     { command: "CLUSTER SHARDS", purpose: "--all-nodes only: finds the primaries; their addresses are used to connect and never saved" },
     { command: "SENTINEL GET-MASTER-ADDR-BY-NAME <name>", purpose: "--sentinel only: finds the current master" },

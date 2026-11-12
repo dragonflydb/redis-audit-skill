@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { ACCESS, accessView } from "./doctor-access.mjs";
 import { dirname, resolve } from "node:path";
-import { AxiError } from "./axi.mjs";
+import { AxiError, compact } from "./axi.mjs";
 import { collectLive, CollectError } from "./live.mjs";
 import { collectCluster } from "./cluster.mjs";
 import { discoverMaster, parseSentinels } from "./sentinel.mjs";
@@ -12,9 +12,8 @@ import { buildClusterSnapshot, buildCloudSnapshot, buildSnapshot, cloudHint } fr
 import { collectPrometheus } from "./cloud-prometheus.mjs";
 import { normalizeEndpoint } from "./redis-cloud-prom.mjs";
 import { distinctive, genericLeaks, portHit, redactCheck } from "./redact-check.mjs";
-import { compact } from "./compact.mjs";
 import { flagHelp, parseFlags, wantsHelp } from "./flags.mjs";
-import { aclFor } from "./doctor-acl.mjs";
+import { aclFor } from "./doctor-access.mjs";
 import { ALL_RULES, evaluate, sortFindings } from "./engine.mjs";
 import { DEFAULT_THRESHOLDS } from "./thresholds.mjs";
 export const DOCTOR_FLAGS = {
@@ -47,6 +46,7 @@ export const DOCTOR_FLAGS = {
     "all-nodes": { type: "boolean", desc: "cluster mode: read every primary (found via CLUSTER SHARDS) and compare shards; addresses are never saved" },
     sample: { type: "number", desc: "seconds between the two reads (default 60, 1-300)" },
     timeout: { type: "number", desc: "per-command timeout in seconds (default 10)" },
+    cores: { type: "number", desc: "CPU cores on the Redis host (the audit cannot see them): lets the Dragonfly check say whether cores sit idle" },
     "slo-ms": { type: "number", desc: "your p99 latency objective in ms; without it latency is only checked for O(N) commands" },
     thresholds: { type: "string", desc: "JSON file overriding rule thresholds (see `cache-audit doctor rules`)" },
     out: { type: "string", desc: "snapshot path (default ./cache-audit-snapshot-<UTC time>.json)" },
@@ -73,7 +73,7 @@ ${flagHelp(DOCTOR_FLAGS)}
 
 examples:
   REDIS_URL=rediss://cache.example.com:6379 cache-audit doctor
-  cache-audit doctor --profile prod-cache --sample 120
+  cache-audit doctor --profile audit --sample 120
   cache-audit doctor acl --provider redis-cloud`;
 const round = (n, p = 2) => (n === undefined ? undefined : Math.round(n * 10 ** p) / 10 ** p);
 const PRIVACY_LINE = "kept: memory, ops, hit rate, evictions, cpu, clients, replication, keyspace counts, command stats. removed: host, port, password, user, ip addresses, run id, file paths, key names, values, client names";
@@ -91,9 +91,6 @@ function findingsSummary(snap) {
             : firing.map((x) => ({ rule: x.rule, severity: x.severity, confidence: x.confidence, summary: x.summary }));
     if (idk.length)
         out.needs_more_data = idk.map((x) => x.rule);
-    const plan = firing.find((x) => x.rule === "HEADROOM" && x.plan?.length)?.plan;
-    if (plan)
-        out.load_plan = plan;
     const caveats = firing.filter((x) => x.caveat?.includes("has been up only")).map((x) => x.rule);
     if (caveats.length)
         out.young_instance = `${caveats.join(", ")}: this instance was started recently, so treat these as unconfirmed until a later run`;
@@ -299,6 +296,7 @@ async function doctorInner(args) {
         let sentinelSecret;
         let cloudData;
         let cloudIds = [];
+        let promSecrets = [];
         const cloudFlag = flags.cloud;
         if (cloudFlag !== undefined && cloudFlag !== "prometheus") {
             throw new AxiError(`--cloud ${cloudFlag} is not supported`, "VALIDATION_ERROR", ["supported: --cloud prometheus"]);
@@ -359,6 +357,30 @@ async function doctorInner(args) {
                 ]);
             }
             ({ host, port, password, username } = target);
+            // A login that also holds a Prometheus: read its 14 days of history too, so history and the live server are judged together.
+            // Best effort: a history that cannot be read never stops the live audit.
+            if (!cloudFlag && target.promQuery) {
+                const q = target.promQuery;
+                try {
+                    const got = await collectPrometheus({
+                        url: q.url,
+                        selector: flags["prometheus-selector"] ?? q.selector,
+                        basic: q.basic,
+                        token: q.token,
+                        tenant: flags["prometheus-tenant"] ?? q.tenant,
+                        days,
+                        log: (l) => process.stderr.write(`${l}\n`),
+                    });
+                    cloudData = got.data;
+                    cloudIds = got.identifiers;
+                }
+                catch (e) {
+                    // the detail (which jobs exist, what was refused) goes to stderr for the person; the snapshot only learns that it failed
+                    process.stderr.write(`prometheus history not read: ${e.message}${e.help?.length ? ` (${e.help.join("; ")})` : ""}\n`);
+                    warnings.push("prometheus_history_unavailable");
+                }
+                promSecrets = [q.basic ? q.basic.slice(q.basic.indexOf(":") + 1) : undefined, q.token].filter(Boolean);
+            }
             const shardCpuEndpoint = flags["redis-cloud-prometheus"] ?? target.prometheus;
             const liveOpts = {
                 target,
@@ -412,7 +434,7 @@ async function doctorInner(args) {
         }
         if (snap.nodes.some((n) => n.derived.counters_reset))
             snap.meta.warnings.push("counters_reset_during_sample");
-        const overrides = loadThresholds(flags.thresholds, flags["slo-ms"]);
+        const overrides = loadThresholds(flags.thresholds, flags["slo-ms"], flags.cores);
         const ev = evaluate(snap, overrides);
         snap.findings = ev.findings;
         snap.meta.workload = ev.workload;
@@ -427,6 +449,7 @@ async function doctorInner(args) {
             { label: "username", value: username && distinctive(username) ? username : undefined },
             { label: "host", value: distinctive(host) ? host : undefined },
             { label: "sentinel-password", value: sentinelSecret },
+            ...promSecrets.map((v, i) => ({ label: `prometheus-secret-${i}`, value: v })),
             ...cloudIds.filter(distinctive).map((v, i) => ({ label: `cloud-id-${i}`, value: v })),
             ...(cluster?.hosts ?? []).filter(distinctive).map((h, i) => ({ label: `node-host-${i}`, value: h })),
         ]);
@@ -481,7 +504,7 @@ async function doctorInner(args) {
         return toAxi(e);
     }
 }
-function loadThresholds(path, sloMs) {
+function loadThresholds(path, sloMs, cores) {
     const out = {};
     if (path) {
         let raw;
@@ -491,7 +514,7 @@ function loadThresholds(path, sloMs) {
         catch {
             throw new AxiError("could not read the thresholds file as JSON", "VALIDATION_ERROR", ["see `cache-audit doctor rules` for threshold names"]);
         }
-        const known = new Set([...Object.keys(DEFAULT_THRESHOLDS), "slo_ms"]);
+        const known = new Set([...Object.keys(DEFAULT_THRESHOLDS), "slo_ms", "cores"]);
         for (const [k, v] of Object.entries(raw)) {
             if (!known.has(k)) {
                 throw new AxiError(`unknown threshold ${k}`, "VALIDATION_ERROR", [`valid thresholds: ${[...known].join(", ")}`]);
@@ -504,6 +527,8 @@ function loadThresholds(path, sloMs) {
     }
     if (sloMs !== undefined)
         out.slo_ms = sloMs;
+    if (cores !== undefined)
+        out.cores = cores;
     return out;
 }
 function rulesView(full) {

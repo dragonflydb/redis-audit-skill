@@ -1,10 +1,9 @@
 import { encode } from "./toon-encode.mjs";
-import { runAxiCli } from "./axi.mjs";
+import { compact, runAxiCli } from "./axi.mjs";
 import { doctorCommand } from "./doctor.mjs";
 import { homeView } from "./home.mjs";
 import { loginCommand } from "./login.mjs";
 import { instructionsCommand } from "./instructions.mjs";
-import { compact } from "./compact.mjs";
 import { VERSION } from "./version.mjs";
 const DESCRIPTION = "Read-only audit of Redis (self-hosted, Redis Cloud, Upstash, Prometheus-scraped). Writes a sanitized snapshot; never changes your data.";
 const TOP_LEVEL_HELP = `cache-audit — ${DESCRIPTION}

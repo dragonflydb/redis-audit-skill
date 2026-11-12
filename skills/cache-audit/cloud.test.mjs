@@ -1,5 +1,5 @@
 import { describe, expect, it } from "./test-expect.mjs";
-import { aggregate } from "./cloud-types.mjs";
+import { aggregate } from "./cloud.mjs";
 import { buildCloudSnapshot } from "./build.mjs";
 import { evaluate } from "./engine.mjs";
 const m = (max, extra = {}) => ({ max, points: 336, ...extra });
@@ -73,8 +73,7 @@ describe("cloud rules", () => {
         const h = f(run(cloud({ metrics: { ...quiet, EngineCPUUtilization: m(80), DatabaseMemoryUsagePercentage: m(30) } })), "HEADROOM");
         expect(h.evidence?.breaks_first).toBe("cpu");
         expect(h.confidence).toBe("history_window");
-        expect(h.plan.join("\n")).toMatch(/TEST environment/);
-        expect(h.plan.join("\n")).not.toMatch(/of 0 ops\/s/); // found by an agent evaluation: never print a zero baseline
+        expect(h.plan).toBeUndefined();
     });
     it("replicas are not counted as the load-bearing nodes", () => {
         const nodes = [
