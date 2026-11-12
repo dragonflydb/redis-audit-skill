@@ -18,12 +18,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node }}
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm run check:skill        # skills/dfly/references/cli.md must match the CLI's flag tables
-      - run: npm run lint:dead          # no unused files, exports, types or dependencies (the build already rejects unused locals)
-      - run: npm test                   # unit tests; integration tests skip without their env vars
+      # Plain Node, no install step: the scripts have no dependencies. Integration tests skip without their env vars.
+      - run: node --test --test-timeout=60000 skills/cache-audit/*.test.mjs
 
   integration:
     runs-on: ubuntu-latest
@@ -32,31 +28,27 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci && npm run build
-      - name: Start Redis (requirepass), TLS-only Redis, 3-primary cluster, Sentinel, AWS emulator
+      - name: Start Redis (requirepass), TLS-only Redis, 3-primary cluster, Sentinel
         run: |
+          T="node skills/cache-audit/test-servers.mjs"
           {
-            scripts/it-redis.sh redis:7
-            scripts/it-tls.sh
-            scripts/it-cluster.sh
-            scripts/it-sentinel.sh
-            scripts/it-moto.sh
+            $T redis redis:7
+            $T tls
+            $T cluster
+            $T sentinel
           } | grep '^export ' | sed 's/^export //' >> "$GITHUB_ENV"
-      - run: npm test
+      - run: node --test --test-timeout=60000 skills/cache-audit/*.test.mjs
 
   versions:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        image: ["redis:6.2", "redis:7", "valkey/valkey:8", "docker.dragonflydb.io/dragonflydb/dragonfly:latest"]
+        image: ["redis:6.2", "redis:7", "docker.dragonflydb.io/dragonflydb/dragonfly:latest"]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci && npm run build
       - run: |
-          scripts/it-redis.sh "${{ matrix.image }}" | grep '^export ' | sed 's/^export //' >> "$GITHUB_ENV"
-      - run: npx vitest run test/integration.test.ts
+          node skills/cache-audit/test-servers.mjs redis "${{ matrix.image }}" | grep '^export ' | sed 's/^export //' >> "$GITHUB_ENV"
+      - run: node --test --test-timeout=60000 skills/cache-audit/integration.test.mjs
