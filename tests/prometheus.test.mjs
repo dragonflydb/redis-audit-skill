@@ -2,9 +2,9 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "./test-expect.mjs";
-import { baseUrl, collectPrometheus, parseSelector } from "../skills/cache-audit/cloud-prometheus.mjs";
-import { buildCloudSnapshot } from "../skills/cache-audit/build.mjs";
-import { evaluate } from "../skills/cache-audit/engine.mjs";
+import { baseUrl, collectPrometheus, parseSelector } from "../skills/kv-audit/cloud-prometheus.mjs";
+import { buildCloudSnapshot } from "../skills/kv-audit/build.mjs";
+import { evaluate } from "../skills/kv-audit/engine.mjs";
 import { startPromFake } from "./test-fake-prometheus.mjs";
 let fake;
 // A test may start more than one fake (it calls `run` twice); close every one, or the process never exits.
@@ -19,7 +19,7 @@ afterEach(async () => {
     fake = undefined;
 });
 const file = (text) => {
-    const p = join(mkdtempSync(join(tmpdir(), "cache-audit-prom-")), "secret");
+    const p = join(mkdtempSync(join(tmpdir(), "kv-audit-prom-")), "secret");
     writeFileSync(p, text);
     return p;
 };
@@ -146,7 +146,7 @@ describe("prometheus: connection and credentials", () => {
         const auth = { bearer: "tok-123" };
         await expect(run({ flavor: "redis", auth })).rejects.toMatchObject({ code: "PROM_AUTH_FAILED" });
         expect((await run({ flavor: "redis", auth }, { tokenFile: file("tok-123\n") })).data.nodes).toHaveLength(1);
-        expect((await run({ flavor: "redis", auth }, { env: { CACHE_AUDIT_PROMETHEUS_TOKEN: "tok-123" } })).data.nodes).toHaveLength(1);
+        expect((await run({ flavor: "redis", auth }, { env: { KV_AUDIT_PROMETHEUS_TOKEN: "tok-123" } })).data.nodes).toHaveLength(1);
     });
     it("sends HTTP basic auth and the tenant header (Grafana Cloud, multi-tenant Mimir)", async () => {
         const o = { flavor: "redis", auth: { basic: "12345:glc_secret", tenant: "team-a" } };

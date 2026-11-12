@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "./test-expect.mjs";
-import { derive } from "../skills/cache-audit/derive.mjs";
-import { mapInfo } from "../skills/cache-audit/map-allowlist.mjs";
-import { parseInfo } from "../skills/cache-audit/parse-info.mjs";
-import { portHit, redactCheck } from "../skills/cache-audit/redact-check.mjs";
+import { derive } from "../skills/kv-audit/derive.mjs";
+import { mapInfo } from "../skills/kv-audit/map-allowlist.mjs";
+import { parseInfo } from "../skills/kv-audit/parse-info.mjs";
+import { distinctive, portHit, redactCheck } from "../skills/kv-audit/redact-check.mjs";
+import { aclFor } from "../skills/kv-audit/doctor-access.mjs";
+import { SCHEMA } from "../skills/kv-audit/schema.mjs";
 import { fixture } from "./test-fixtures.mjs";
 const raw = fixture("redis-7.raw");
 describe("parseInfo / mapInfo on real Redis 7.4 output", () => {
@@ -102,5 +104,24 @@ describe("redactCheck", () => {
     });
     it("passes a clean file", () => {
         expect(redactCheck('{"a":1}', [{ label: "password", value: "pw-xyz" }]).ok).toBe(true);
+    });
+    it.each(["self", "dragonfly"])("does not mistake the generated %s ACL username for a leak in the schema", (provider) => {
+        const username = aclFor(provider, "redis", "7.4").access_string.split(/\s+/)[2];
+        const text = JSON.stringify({ schema: SCHEMA });
+        expect(redactCheck(text, [{ label: "username", value: distinctive(username) ? username : undefined }]).ok).toBe(true);
+    });
+    it("still checks passwords that match tool vocabulary", () => {
+        const text = JSON.stringify({ schema: SCHEMA });
+        expect(redactCheck(text, [{ label: "password", value: "kv-audit" }])).toEqual({ ok: false, hits: ["password"] });
+    });
+    it("still detects distinctive usernames and hosts containing the tool name", () => {
+        const username = "kv-audit-orders";
+        const host = "kv-audit.internal";
+        expect(distinctive(username)).toBe(true);
+        expect(distinctive(host)).toBe(true);
+        expect(redactCheck(JSON.stringify({ username, host }), [
+            { label: "username", value: username },
+            { label: "host", value: host },
+        ])).toEqual({ ok: false, hits: ["username", "host"] });
     });
 });

@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "./test-expect.mjs";
-import { CollectError } from "../skills/cache-audit/live.mjs";
-import { COLLECT_SCRIPT, collectOffline } from "../skills/cache-audit/offline.mjs";
-import { checkCommand } from "../skills/cache-audit/allowlist.mjs";
-import { buildSnapshot } from "../skills/cache-audit/build.mjs";
-import { evaluate } from "../skills/cache-audit/engine.mjs";
+import { CollectError } from "../skills/kv-audit/live.mjs";
+import { COLLECT_SCRIPT, collectOffline } from "../skills/kv-audit/offline.mjs";
+import { checkCommand } from "../skills/kv-audit/allowlist.mjs";
+import { buildSnapshot } from "../skills/kv-audit/build.mjs";
+import { evaluate } from "../skills/kv-audit/engine.mjs";
 import { infoText } from "./test-helpers.mjs";
 import { fixture } from "./test-fixtures.mjs";
 const raw = fixture("redis-7.raw");

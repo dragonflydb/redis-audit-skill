@@ -1,23 +1,24 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "./test-expect.mjs";
 // Needs a live password-protected Redis: eval "$(node test-servers.mjs redis)" && node --test integration.test.mjs
-const url = process.env.CACHE_AUDIT_TEST_URL;
-const bin = new URL("../skills/cache-audit/cache-audit.mjs", import.meta.url).pathname;
+const url = process.env.KV_AUDIT_TEST_URL;
+const aclUrl = process.env.KV_AUDIT_TEST_ACL_URL;
+const bin = new URL("../skills/kv-audit/kv-audit.mjs", import.meta.url).pathname;
 describe.skipIf(!url)("doctor against a live Redis", () => {
-    const out = join(mkdtempSync(join(tmpdir(), "cache-audit-it-")), "snap.json");
+    const out = join(mkdtempSync(join(tmpdir(), "kv-audit-it-")), "snap.json");
     const run = (args) => execFileSync("node", [bin, ...args], { env: { ...process.env, REDIS_URL: url }, encoding: "utf8" });
     it("writes a snapshot with the fields the audit needs", () => {
         const stdout = run(["doctor", "--sample", "2", "--out", out]);
         expect(stdout).toContain("privacy:");
         const snap = JSON.parse(readFileSync(out, "utf8"));
         const n = snap.nodes[0];
-        expect(snap.schema).toBe("cache-audit.snapshot/v1");
+        expect(snap.schema).toBe("kv-audit.snapshot/v1");
         expect(n.t1.memory.used_memory).toBeGreaterThan(0);
-        // test-servers.mjs starts Redis with 64 MB; Dragonfly needs 256 MB per thread, so its run passes CACHE_AUDIT_TEST_MAXMEMORY_MB
-        expect(n.t1.memory.maxmemory).toBe(Number(process.env.CACHE_AUDIT_TEST_MAXMEMORY_MB ?? 64) * 1024 * 1024);
+        // test-servers.mjs starts Redis with 64 MB; Dragonfly needs 256 MB per thread, so its run passes KV_AUDIT_TEST_MAXMEMORY_MB
+        expect(n.t1.memory.maxmemory).toBe(Number(process.env.KV_AUDIT_TEST_MAXMEMORY_MB ?? 64) * 1024 * 1024);
         expect(n.t1.role).toBe("master");
         expect(n.derived.ops_per_sec).toBeDefined();
         expect(n.derived.evictions_per_sec).toBeDefined();
@@ -56,5 +57,24 @@ describe.skipIf(!url)("doctor against a live Redis", () => {
         expect(stdout).toContain("AUTH_FAILED");
         expect(stdout).not.toContain("wrongPass123");
         expect(status).toBe(1);
+    });
+    it.skipIf(!aclUrl)("completes an audit with the generated minimal ACL user and a password file", () => {
+        const target = new URL(aclUrl);
+        const password = decodeURIComponent(target.password);
+        target.password = "";
+        const dir = mkdtempSync(join(tmpdir(), "kv-audit-acl-"));
+        const passwordFile = join(dir, "password");
+        const snapshotFile = join(dir, "snapshot.json");
+        writeFileSync(passwordFile, password, { mode: 0o600 });
+        const stdout = run(["doctor", "--url", target.toString(), "--password-file", passwordFile, "--sample", "2", "--out", snapshotFile]);
+        expect(stdout).toContain("privacy:");
+        expect(stdout).not.toContain(password);
+        const text = readFileSync(snapshotFile, "utf8");
+        const snap = JSON.parse(text);
+        expect(snap.schema).toBe("kv-audit.snapshot/v1");
+        expect(snap.nodes[0].t1.memory.used_memory).toBeGreaterThan(0);
+        expect(snap.unavailable.some((p) => p.section.startsWith("CONFIG GET") && p.reason === "denied")).toBe(true);
+        for (const needle of [password, target.hostname, "TOPSECRETVALUE", "alice", "ACME-9912", "invoice", "run_id"])
+            expect(text, needle).not.toContain(needle);
     });
 });

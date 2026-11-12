@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { createServer } from "node:net";
 import { afterEach, describe, expect, it } from "./test-expect.mjs";
-const bin = new URL("../skills/cache-audit/cache-audit.mjs", import.meta.url).pathname;
+const bin = new URL("../skills/kv-audit/kv-audit.mjs", import.meta.url).pathname;
 let server;
 afterEach(() => new Promise((r) => (server ? server.close(() => r()) : r())));
 /** A server that behaves like Redis at maxclients: it answers any first command with the refusal and hangs up. */
@@ -14,7 +14,7 @@ async function refusingServer() {
     return server.address().port;
 }
 const run = (url) => new Promise((resolve) => {
-    execFile(process.execPath, [bin, "doctor", "--sample", "10", "--out", "/dev/null"], { env: { ...process.env, CACHE_AUDIT_TELEMETRY: "0", REDIS_URL: url }, encoding: "utf8" }, (err, stdout) => resolve({ code: err?.code ?? 0, out: stdout }));
+    execFile(process.execPath, [bin, "doctor", "--sample", "10", "--out", "/dev/null"], { env: { ...process.env, KV_AUDIT_TELEMETRY: "0", REDIS_URL: url }, encoding: "utf8" }, (err, stdout) => resolve({ code: err?.code ?? 0, out: stdout }));
 });
 describe("a server at its connection limit", () => {
     it.each([

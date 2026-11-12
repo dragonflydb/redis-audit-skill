@@ -1,5 +1,5 @@
 import { describe, expect, it } from "./test-expect.mjs";
-import { checkCommand } from "../skills/cache-audit/allowlist.mjs";
+import { checkCommand } from "../skills/kv-audit/allowlist.mjs";
 const allowed = [
     ["PING"],
     ["INFO"],
