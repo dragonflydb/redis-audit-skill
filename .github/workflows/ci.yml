@@ -19,7 +19,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       # Plain Node, no install step: the scripts have no dependencies. Integration tests skip without their env vars.
-      - run: node --test --test-timeout=60000 skills/cache-audit/*.test.mjs
+      - run: node --test --test-timeout=60000 tests/*.test.mjs
 
   integration:
     runs-on: ubuntu-latest
@@ -30,14 +30,14 @@ jobs:
           node-version: 24
       - name: Start Redis (requirepass), TLS-only Redis, 3-primary cluster, Sentinel
         run: |
-          T="node skills/cache-audit/test-servers.mjs"
+          T="node tests/test-servers.mjs"
           {
             $T redis redis:7
             $T tls
             $T cluster
             $T sentinel
           } | grep '^export ' | sed 's/^export //' >> "$GITHUB_ENV"
-      - run: node --test --test-timeout=60000 skills/cache-audit/*.test.mjs
+      - run: node --test --test-timeout=60000 tests/*.test.mjs
 
   versions:
     runs-on: ubuntu-latest
@@ -50,5 +50,5 @@ jobs:
         with:
           node-version: 24
       - run: |
-          node skills/cache-audit/test-servers.mjs redis "${{ matrix.image }}" | grep '^export ' | sed 's/^export //' >> "$GITHUB_ENV"
-      - run: node --test --test-timeout=60000 skills/cache-audit/integration.test.mjs
+          node tests/test-servers.mjs redis "${{ matrix.image }}" | grep '^export ' | sed 's/^export //' >> "$GITHUB_ENV"
+      - run: node --test --test-timeout=60000 tests/integration.test.mjs

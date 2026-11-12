@@ -114,7 +114,6 @@ export function dragonflyFit({ snapshot, nodes, findings, t }) {
         ...(real.length >= 10 ? [`${real.length} nodes were read: if they exist only for CPU, consolidating is the scale case for Dragonfly; no limit is applied to the node count`] : []),
         ...(dataGb >= 100 ? [`about ${Math.round(dataGb)} GB of data: at this size memory cost matters most, so it is worth including in the load test`] : []),
         ...(snapshot.nodes.length === 0 ? ["no live INFO was read (Prometheus only): modules in use, settings and io-threads are unchecked"] : []),
-        "Sentinel and AOF behaviour on Dragonfly are unverified here: check the Dragonfly docs",
         ...(cautions.length ? [`partly supported on Dragonfly, check before moving: ${cautions.join(", ")}`] : []),
         ...(cpuBasis === "snapshot_only" ? ["based on one sample window: confirm with a longer history before acting"] : []),
     ];

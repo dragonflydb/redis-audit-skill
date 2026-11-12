@@ -1,7 +1,7 @@
 import { describe, expect, it } from "./test-expect.mjs";
-import { evaluate } from "./engine.mjs";
-import { mapInfo } from "./map-allowlist.mjs";
-import { parseInfo } from "./parse-info.mjs";
+import { evaluate } from "../skills/cache-audit/engine.mjs";
+import { mapInfo } from "../skills/cache-audit/map-allowlist.mjs";
+import { parseInfo } from "../skills/cache-audit/parse-info.mjs";
 import { scenario } from "./test-helpers.mjs";
 /** INFO as an Upstash free database answered it (Redis 8.4.0 compatible): no CPU, uptime, role or Replication section; used_memory is a stub. */
 const UPSTASH_INFO = `# Server\r

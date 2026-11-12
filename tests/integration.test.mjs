@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "./test-expect.mjs";
 // Needs a live password-protected Redis: eval "$(node test-servers.mjs redis)" && node --test integration.test.mjs
 const url = process.env.CACHE_AUDIT_TEST_URL;
-const bin = new URL("./cache-audit.mjs", import.meta.url).pathname;
+const bin = new URL("../skills/cache-audit/cache-audit.mjs", import.meta.url).pathname;
 describe.skipIf(!url)("doctor against a live Redis", () => {
     const out = join(mkdtempSync(join(tmpdir(), "cache-audit-it-")), "snap.json");
     const run = (args) => execFileSync("node", [bin, ...args], { env: { ...process.env, REDIS_URL: url }, encoding: "utf8" });

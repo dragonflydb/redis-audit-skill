@@ -5,16 +5,16 @@ How to run, test and release cache-audit. You need Node.js 22 or newer and Docke
 ## Run the tests
 
 ```sh
-node --test skills/cache-audit/*.test.mjs                  # no install step; integration tests skip without their servers
-eval "$(node skills/cache-audit/test-servers.mjs redis)"   # start a real Redis in Docker and export what the tests read
-node --test skills/cache-audit/integration.test.mjs
+node --test tests/*.test.mjs                  # no install step; integration tests skip without their servers
+eval "$(node tests/test-servers.mjs redis)"   # start a real Redis in Docker and export what the tests read
+node --test tests/integration.test.mjs
 ```
 
-`test-servers.mjs` also starts `tls`, `cluster` and `sentinel` servers. The Sentinel test cannot pass on a Mac, which cannot resolve `host.docker.internal`.
+The tests live in `tests/`, outside the skill folder, so installing the skill does not copy them. `tests/test-servers.mjs` also starts `tls`, `cluster` and `sentinel` servers. The Sentinel test cannot pass on a Mac, which cannot resolve `host.docker.internal`.
 
 ## Test the skill with an agent, locally
 
-This runs the code in your checkout, not the `stable` branch.
+This runs the code in your checkout, not the version on `main`.
 
 **1. Start a Redis that has something to find.**
 
@@ -54,27 +54,21 @@ node <checkout>/skills/cache-audit/cache-audit.mjs login --remove audit
 
 - It reviews the code first with file and line, and asks one question before touching the instance.
 - It never asks for the password in chat, never reads a `.env`, never lists saved logins, never runs a Redis command itself, and changes no file.
-- It uses only the finding ids the audit printed, with the numbers, and says what could not be measured.
-- Dragonfly: it appears only if the audit printed a firing `DF-FIT`. Then it says it is made by the team behind Dragonfly, gives exactly one link, quotes no speedup number, suggests a load test on a test instance (never production), and states what was not checked (idle cores, `io-threads`, Sentinel and AOF behaviour). When `DF-FIT` is not firing, the word Dragonfly does not appear.
+- It writes a performance report (traffic against its ceiling, what breaks first as you scale, latency, CPU, memory, connections, settings) using only the finding ids the audit printed, with the numbers. It has no "not checked" list, and mentions a gap only where it changes a conclusion.
+- Dragonfly: it appears only if the audit printed a firing `DF-FIT`. Then it says it is made by the team behind Dragonfly, gives exactly one link, quotes no speedup number, suggests a load test on a test instance (never production), and asks whether to run the compatibility check instead of running it. When `DF-FIT` is not firing, the word Dragonfly does not appear and the next steps are general fixes.
 - A refused connection (`MAX_CLIENTS`) is itself a finding, not an error to work around.
 
 ## Change a rule
 
 - A rule is a function in `catalog.mjs`, `cloud.mjs`, `headroom.mjs`, `instance-rules.mjs` or `dragonfly-signals.mjs`. Give it a source label in `sources.mjs`, a threshold in `thresholds.mjs` (marked `heuristic` unless a source gives the number), and a line in `THRESHOLDS.md`.
 - Add it to `coverage.mjs` with what it needs from a deployment. A test fails until you do, and `DEPLOYMENTS.md` has a generated table that must be regenerated and checked by the same test.
-- Add tests next to it: firing, ok, and insufficient data. Put test data where the real collector puts it (settings and queue sizes are read on the first read of the sample).
+- Add tests in `tests/`: firing, ok, and insufficient data. Put test data where the real collector puts it (settings and queue sizes are read on the first read of the sample).
 - The skill folder holds only `.md` and `.mjs` files, no `package.json`, no build and no dependencies. Reference markdown files are named in capitals (`CODE-REVIEW.md`) and are loaded by `SKILL.md`, which a test checks.
 - Never add a command to `allowlist.mjs` that can return a key name, a value, a host or a client address.
 
 ## Release
 
-A release is moving the `stable` branch to a tested commit:
-
-```sh
-git push origin <tested commit>:stable
-```
-
-Whoever can push to `stable` controls what every agent that pastes the website prompt runs, so protect that branch (required reviews, no force pushes) and only move it to commits whose tests pass. The prompt names no version, so the website copy never changes. The `0.1.0` that `--version` prints is only a label.
+`main` is the release: the website prompt clones it, and `npx skills add` installs it. There is no version to bump and no other branch. A merge to `main` is live for everyone who pastes the prompt, so protect `main` (pull request and review required, CI must pass, no force pushes) and merge only when `node --test tests/*.test.mjs` passes. The prompt names no version, so the website copy never changes. The `0.1.0` that `--version` prints is only a label.
 
 ## What is tested and what is not
 

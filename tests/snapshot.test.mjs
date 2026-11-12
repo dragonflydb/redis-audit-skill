@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "./test-expect.mjs";
-import { derive } from "./derive.mjs";
-import { mapInfo } from "./map-allowlist.mjs";
-import { parseInfo } from "./parse-info.mjs";
-import { portHit, redactCheck } from "./redact-check.mjs";
+import { derive } from "../skills/cache-audit/derive.mjs";
+import { mapInfo } from "../skills/cache-audit/map-allowlist.mjs";
+import { parseInfo } from "../skills/cache-audit/parse-info.mjs";
+import { portHit, redactCheck } from "../skills/cache-audit/redact-check.mjs";
 import { fixture } from "./test-fixtures.mjs";
 const raw = fixture("redis-7.raw");
 describe("parseInfo / mapInfo on real Redis 7.4 output", () => {

@@ -4,15 +4,15 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "./test-expect.mjs";
-import { collectPrometheus } from "./cloud-prometheus.mjs";
-import { resolveTarget } from "./credentials.mjs";
-import { upsertProfile } from "./profiles.mjs";
+import { collectPrometheus } from "../skills/cache-audit/cloud-prometheus.mjs";
+import { resolveTarget } from "../skills/cache-audit/credentials.mjs";
+import { upsertProfile } from "../skills/cache-audit/profiles.mjs";
 import { startPromFake } from "./test-fake-prometheus.mjs";
 import { fixture } from "./test-fixtures.mjs";
 
 // A login can also hold the Prometheus that scrapes the Redis (query URL and how to log in to it), so one `doctor --profile` run reads
 // the live instance and 14 days of history together.
-const cli = new URL("./cache-audit.mjs", import.meta.url).pathname;
+const cli = new URL("../skills/cache-audit/cache-audit.mjs", import.meta.url).pathname;
 const REDIS_PW = "redisSecret-4821";
 const PROM_PW = "promSecret-7305";
 

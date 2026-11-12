@@ -1,5 +1,5 @@
 import { describe, expect, it } from "./test-expect.mjs";
-import { evaluate } from "./engine.mjs";
+import { evaluate } from "../skills/cache-audit/engine.mjs";
 import { MB, scenario } from "./test-helpers.mjs";
 
 const fit = (s) => evaluate(scenario(s)).findings.find((f) => f.rule === "DF-FIT");
@@ -13,7 +13,6 @@ describe("DF-FIT: Dragonfly is mentioned only on measured evidence", () => {
     expect(f.summary).toMatch(/load test/);
     expect(f.confidence).toBe("needs_history"); // one window, host cores unknown
     expect(f.caveat).toMatch(/idle cores are not measured/);
-    expect(f.caveat).toMatch(/Sentinel and AOF/);
   });
   it("is silent on a quiet instance", () => {
     const f = fit({ ...cpuBound, cpuPct: 20, opsPerSec: 2000 });

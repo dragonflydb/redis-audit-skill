@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "./test-expect.mjs";
-import { derive } from "./derive.mjs";
-import { mapInfo } from "./map-allowlist.mjs";
-import { parseInfo } from "./parse-info.mjs";
+import { derive } from "../skills/cache-audit/derive.mjs";
+import { mapInfo } from "../skills/cache-audit/map-allowlist.mjs";
+import { parseInfo } from "../skills/cache-audit/parse-info.mjs";
 import { scenario } from "./test-helpers.mjs";
 import { fixture } from "./test-fixtures.mjs";
 const raw = fixture("redis-7.raw");
@@ -34,7 +34,7 @@ describe("a server that reports every CPU counter as 0.00", () => {
     });
 });
 describe("Redis Cloud host names", () => {
-    it.each(["redis-12345.c1.us-east-1-2.ec2.redns.redis-cloud.com", "use-baseball-snappy-28437.db.redis.io", "x.c1.redislabs.com"])("%s is recognised", (host) => {
+    it.each(["redis-12345.c1.us-east-1-2.ec2.redns.redis-cloud.com", "redis-18000.example.db.redis.io", "x.c1.redislabs.com"])("%s is recognised", (host) => {
         expect(scenario({ host }).meta.provider_hint).toBe("redis-cloud");
     });
 });

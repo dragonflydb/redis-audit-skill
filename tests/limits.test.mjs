@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { createServer } from "node:net";
 import { afterEach, describe, expect, it } from "./test-expect.mjs";
-const bin = new URL("./cache-audit.mjs", import.meta.url).pathname;
+const bin = new URL("../skills/cache-audit/cache-audit.mjs", import.meta.url).pathname;
 let server;
 afterEach(() => new Promise((r) => (server ? server.close(() => r()) : r())));
 /** A server that behaves like Redis at maxclients: it answers any first command with the refusal and hangs up. */

@@ -39,7 +39,6 @@ Findings (ordered by severity)
    Pattern: <what the code does, quoted briefly>
    Why it matters: <consequence, with the evidence or source>
    Fix: <specific change, ideally a short code snippet>
-Not found / not checked: <categories with no findings, and anything you could not assess>
 ```
 
 Keep the report scannable. Group repeated occurrences of one pattern under one finding with a list of locations.

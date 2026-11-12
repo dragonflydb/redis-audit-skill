@@ -4,7 +4,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "./test-expect.mjs";
-const bin = new URL("./cache-audit.mjs", import.meta.url).pathname;
+const bin = new URL("../skills/cache-audit/cache-audit.mjs", import.meta.url).pathname;
 function run(args, env) {
     try {
         return { out: execFileSync("node", [bin, "doctor", "--sample", "1", ...args], { env: { ...process.env, ...env }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }), status: 0 };

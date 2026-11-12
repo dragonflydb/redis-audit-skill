@@ -1,7 +1,7 @@
 import { describe, expect, it } from "./test-expect.mjs";
-import { aggregate } from "./cloud.mjs";
-import { buildCloudSnapshot } from "./build.mjs";
-import { evaluate } from "./engine.mjs";
+import { aggregate } from "../skills/cache-audit/cloud.mjs";
+import { buildCloudSnapshot } from "../skills/cache-audit/build.mjs";
+import { evaluate } from "../skills/cache-audit/engine.mjs";
 const m = (max, extra = {}) => ({ max, points: 336, ...extra });
 function cloud(over) {
     return {

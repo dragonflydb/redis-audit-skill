@@ -5,10 +5,10 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "./test-expect.mjs";
-import { classifyError } from "./resp.mjs";
-import { busiestShardPct, normalizeEndpoint, parseExposition, scrapeText, shardCpu, shardMemory } from "./redis-cloud-prom.mjs";
-import { resolveTarget } from "./credentials.mjs";
-import { upsertProfile } from "./profiles.mjs";
+import { classifyError } from "../skills/cache-audit/resp.mjs";
+import { busiestShardPct, normalizeEndpoint, parseExposition, scrapeText, shardCpu, shardMemory } from "../skills/cache-audit/redis-cloud-prom.mjs";
+import { resolveTarget } from "../skills/cache-audit/credentials.mjs";
+import { upsertProfile } from "../skills/cache-audit/profiles.mjs";
 import { fixture } from "./test-fixtures.mjs";
 const THREAD = "namedprocess_namegroup_thread_cpu_seconds_total";
 /** One shard as Redis Cloud's v2 endpoint exposes it: system and user CPU for the command thread, plus a thread that is not the command thread. */
@@ -174,7 +174,7 @@ async function fakePrometheus() {
     return http.address().port;
 }
 const run = (args, env) => new Promise((resolve) => {
-    execFile(process.execPath, [new URL("./cache-audit.mjs", import.meta.url).pathname, "doctor", "--sample", "3", "--out", "/dev/null", ...args], { env: { ...process.env, CACHE_AUDIT_TELEMETRY: "0", ...env }, encoding: "utf8" }, (err, stdout) => resolve({ code: err?.code ?? 0, out: stdout }));
+    execFile(process.execPath, [new URL("../skills/cache-audit/cache-audit.mjs", import.meta.url).pathname, "doctor", "--sample", "3", "--out", "/dev/null", ...args], { env: { ...process.env, CACHE_AUDIT_TELEMETRY: "0", ...env }, encoding: "utf8" }, (err, stdout) => resolve({ code: err?.code ?? 0, out: stdout }));
 });
 describe("doctor against a Redis Cloud database with a Prometheus endpoint", () => {
     it("reports the shard CPU and says where it came from", async () => {

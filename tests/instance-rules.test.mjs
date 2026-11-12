@@ -1,6 +1,6 @@
 import { describe, expect, it } from "./test-expect.mjs";
-import { evaluate } from "./engine.mjs";
-import { checkCommand } from "./allowlist.mjs";
+import { evaluate } from "../skills/cache-audit/engine.mjs";
+import { checkCommand } from "../skills/cache-audit/allowlist.mjs";
 import { MB, scenario } from "./test-helpers.mjs";
 
 const run = (s, { config, broker, host } = {}) => {

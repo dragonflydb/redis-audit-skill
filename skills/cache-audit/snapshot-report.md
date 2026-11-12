@@ -16,7 +16,7 @@ them with their evidence and caveats. You do not add verdicts, and you do not in
 - Respect `confidence`: `confirmed_now` was measured in this sample window; `snapshot_only` is true of that moment
   but not necessarily typical; `history_window` was measured over a Prometheus time series (`cloud.history_days` days of
   hourly maxima, from `--cloud prometheus`); `needs_history` cannot be concluded without that. Say which one you are using.
-- Suggest a benchmark in **Next step** only when a finding is firing (any severity: an info-level `OVERSIZED` counts, and the benchmark is of the
+- Suggest a benchmark in the next steps only when a finding is firing (any severity: an info-level `OVERSIZED` counts, and the benchmark is of the
   candidate size it names); never when everything is ok. A benchmark here is of their current setup or of the fix; whether Dragonfly is worth
   testing is decided only by Step 5 of the main instructions. Do not write out a load-test recipe (tool commands, step multiples): the audit
   reports what breaks first, and designing the test is theirs.
@@ -48,33 +48,31 @@ Map the common questions to rule ids (anything else that fires is reported as gi
 
 ## Report
 
+A performance report: how the instance is doing now, and whether it can take more load as the person grows. Skip a section that has nothing to say.
+
 ```
 Instance: <engine version (if the snapshot has one), role, provider hint, sample window or history window, workload class and why>
-  (cloud-only snapshots have no sample window or workload class: use `cloud.history_days`; say the class is unknown because no INFO was read)
+  (cloud-only snapshots have no sample window or workload class: use `cloud.history_days` and say the class is unknown because no INFO was read)
 
 Verdict: <one of: oversized (possible) | evicting / near full | high latency (or CPU saturation) | connection limit | network limit | replication lag | uneven shards | none of these>
-  ("evicting / near full" also covers "too small": the data does not fit the limit. Do not invent an "undersized" verdict or a
-  target size; say what the evidence shows and what a test would settle.)
-  (list every one that is firing; if none, say "no problem found in this sample" and what was and was not checked. Cloud mode measures
-  no latency: if only CPU is firing, call it "CPU saturation risk", not "high latency")
+  ("evicting / near full" also covers "too small". Do not invent an "undersized" verdict or a target size. List every one that is firing; if none, say
+  "no problem found in this sample". If only CPU is firing, call it "CPU saturation risk", not "high latency".)
 
-For each firing finding:
-- <RULE-ID> [severity, confidence] — <summary>
-  Evidence: <field = value, ...>
-  Caveat: <the finding's caveat, in plain words>
+Traffic and ceiling: <ops/s, read/write mix, how close to its limit (THROUGHPUT, CLOUD-THROUGHPUT), and where the figure came from>
+Headroom as you scale: <what breaks first (HEADROOM evidence.breaks_first) and how far from the limit, with the fits_x values as rough multiples from a single window>
+Latency: <LAT-COMMANDS, LAT-MEAN, LAT-SLOWLOG, LAT-FORK, CLOUD-LATENCY: say which source each number is>
+CPU: <CPU-MAIN, CLOUD-CPU>
+Memory and evictions: <MEM-NEAR-MAX, MEM-EVICTING, TTL-COVERAGE, POLICY-MISMATCH, CACHE-HIT-RATE, OVERSIZED>
+Connections: <CONN-NEAR-MAX, CONN-CHURN, CLOUD-CONN>
+Replication and shards: <REPL-LAG, CLUSTER-SKEW, CLOUD-SKEW>
+Settings: <PERSIST-CFG, MAXMEM-UNSET, EVICT-SAMPLES, BUF-OMEM, CELERY-BROKER>
 
-Other measured values worth knowing: <only if relevant, from `derived`: e.g. window hit rate AND lifetime hit rate — lead with the window rate, say which is which>
-Checked and fine: <short list of ok rules>
-Could not judge: <insufficient_data rules, grouped by the shared reason, one line each; do not list every rule separately when the reason is the same>
-
-Headroom
-- What breaks first: <resource from HEADROOM evidence.breaks_first> — <how far from the limit; use the fits_x values as
-  rough multiples and say they come from a single window>
-- Not measured: network bandwidth and packet limits (cache-audit does not read them: compare observed bandwidth with the plan's limit).
-
-Next step: <only if something is firing: a benchmark against a test instance, or a specific code fix from the code review.
-Otherwise: say nothing needs doing.>
+For each firing finding, in its section: <RULE-ID> [severity, confidence] - <summary>. Evidence: <field = value, ...>. Caveat: <the finding's caveat, in plain words>.
+Fine: <one short line of what was checked and is fine>
 ```
+
+A gap (an `insufficient_data` rule) is mentioned only in the section it affects, in one clause, when it changes a conclusion. Do not write a list of what was not checked.
+The next steps come last (Step 5 of the main instructions): fixes, or the Dragonfly recommendation when `DF-FIT` fires.
 
 ### Honest wording for the common conclusions
 
@@ -116,4 +114,4 @@ When both a snapshot and a code review exist, write ONE report, not two: the Rep
 
 Pairs: `TTL-COVERAGE` -> writes with no TTL; `CONN-CHURN` -> client or pool built per request; `CACHE-HIT-RATE` -> keys read but never
 written, or too short a TTL; `LAT-COMMANDS` -> the KEYS/HGETALL/SMEMBERS call; `MEM-EVICTING` -> unbounded key growth. Code findings with no matching
-snapshot rule go under `Other code findings`. End with the next step. Do not repeat the same evidence twice.
+snapshot rule go under `Other code findings`. End with the next steps from Step 5 of the main instructions. Do not repeat the same evidence twice.

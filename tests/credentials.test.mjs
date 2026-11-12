@@ -2,8 +2,8 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "./test-expect.mjs";
-import { resolveTarget } from "./credentials.mjs";
-import { parseRedisUrl } from "./credentials.mjs";
+import { resolveTarget } from "../skills/cache-audit/credentials.mjs";
+import { parseRedisUrl } from "../skills/cache-audit/credentials.mjs";
 const dir = mkdtempSync(join(tmpdir(), "cache-audit-cred-"));
 const deps = (over = {}) => ({
     env: {},

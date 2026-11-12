@@ -2,9 +2,9 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "./test-expect.mjs";
-import { baseUrl, collectPrometheus, parseSelector } from "./cloud-prometheus.mjs";
-import { buildCloudSnapshot } from "./build.mjs";
-import { evaluate } from "./engine.mjs";
+import { baseUrl, collectPrometheus, parseSelector } from "../skills/cache-audit/cloud-prometheus.mjs";
+import { buildCloudSnapshot } from "../skills/cache-audit/build.mjs";
+import { evaluate } from "../skills/cache-audit/engine.mjs";
 import { startPromFake } from "./test-fake-prometheus.mjs";
 let fake;
 // A test may start more than one fake (it calls `run` twice); close every one, or the process never exits.

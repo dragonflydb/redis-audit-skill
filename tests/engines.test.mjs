@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import net from "node:net";
 import { describe, expect, it } from "./test-expect.mjs";
-import { RespClient } from "./resp.mjs";
-import { windowP } from "./catalog.mjs";
-import { evaluate } from "./engine.mjs";
-import { buildSnapshot } from "./build.mjs";
-import { mapInfo } from "./map-allowlist.mjs";
-import { parseInfo } from "./parse-info.mjs";
+import { RespClient } from "../skills/cache-audit/resp.mjs";
+import { windowP } from "../skills/cache-audit/catalog.mjs";
+import { evaluate } from "../skills/cache-audit/engine.mjs";
+import { buildSnapshot } from "../skills/cache-audit/build.mjs";
+import { mapInfo } from "../skills/cache-audit/map-allowlist.mjs";
+import { parseInfo } from "../skills/cache-audit/parse-info.mjs";
 import { fixture } from "./test-fixtures.mjs";
 // Two real `INFO ALL` reads, 10 s apart, taken while load/spike.sh was running against each engine (2026-11-09):
 // Redis 7.4.12 and Dragonfly df-v2.1 with 8 threads.

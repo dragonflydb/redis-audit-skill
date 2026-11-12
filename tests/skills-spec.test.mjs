@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "./test-expect.mjs";
 // Agent Skills spec: https://agentskills.io/specification
-const root = new URL("../", import.meta.url).pathname;
+const root = new URL("../skills/", import.meta.url).pathname;
 const skill = join(root, "cache-audit");
 const refs = readdirSync(skill).filter((f) => f.endsWith(".md") && f !== "SKILL.md");
 const read = (...p) => readFileSync(join(skill, ...p), "utf8");
