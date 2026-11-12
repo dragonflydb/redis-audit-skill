@@ -1,9 +1,0 @@
-{
-  "name": "ticketdrop",
-  "private": true,
-  "version": "1.0.0",
-  "description": "TicketDrop flash-sale API",
-  "main": "src/server.js",
-  "scripts": { "start": "node src/server.js", "worker": "node src/worker.js" },
-  "dependencies": { "ioredis": "^5.4.1" }
-}
