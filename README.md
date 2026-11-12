@@ -110,7 +110,7 @@ Many agents gate reads of a production system on their own. If yours blocks the 
 
 ## Status
 
-Pre-release (0.1.0). Run against real servers: local Redis, Valkey, and Dragonfly, a self-managed 3-node Redis cluster, Redis Cloud (free tier) and Upstash (free database). Valkey engine identification and CPU interpretation still need correction. Redis Cloud Pro's Prometheus endpoint has only been tested against a fake. No outside team has run it on their own system yet. The full table is in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+Pre-release (0.1.0). Run against real servers: local Redis, Valkey, and Dragonfly, a self-managed 3-node Redis cluster, Redis Cloud (free tier) and Upstash (free database). Valkey engine identification and CPU interpretation still need correction. Redis Cloud Pro's Prometheus endpoint has only been tested against a fake. The full table is in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 ## License
 

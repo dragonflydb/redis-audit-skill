@@ -76,7 +76,7 @@ Run against real servers: local Redis, Valkey, and Dragonfly (Docker), a self-ma
 
 | Area | State |
 |---|---|
-| Unit suite (Node 22 and 24) | 295/295 pass on each runtime; no install step |
+| Unit suite (Node 22 and 24) | 297/297 pass (last run on Node 26; earlier on 22 and 24); no install step |
 | Redis 6.2 and 7.4: live, TLS, cluster, offline file | Tested against real servers in Docker |
 | Valkey 9.1.3 | Live collection and authentication exercised in Docker; engine identification and CPU interpretation still need correction |
 | Dragonfly df-v2.1 | Live in Docker, under about 1M ops/s, and with its minimal ACL user |
@@ -84,6 +84,6 @@ Run against real servers: local Redis, Valkey, and Dragonfly (Docker), a self-ma
 | Redis Cloud Pro Prometheus endpoint | A fake endpoint built from Redis's own dashboard queries, and a real Prometheus with synthetic data; no Pro subscription |
 | Prometheus-only runs | Fake Prometheus and a real exporter with synthetic data; the command-name read is only tested against the fake |
 | Local Redis under load (about 500k ops/s, 20,000 clients) | Run live, including `DF-FIT` |
-| Largest real server | 15 million keys, 2.7 GB, about 8,000 clients; not tens or hundreds of GB |
+| Largest real servers | A 6-shard cluster (6 primaries, no replicas) in Docker on one 15-core machine: about 57 million keys, 5.4 GB, about 2 million ops/s aggregate under redis-benchmark, audited with `--all-nodes`. A healthy single instance (about 65,000 ops/s) reported 0 of 30 checks firing. The audit's own cost on the cluster: about 1.3 ms of server time per shard. Not tested on tens or hundreds of GB, or across hosts |
 | The paste prompt (local checkout) | Not run by an agent; verify it before publishing |
 | Agents other than Claude Code | Not run |

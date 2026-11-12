@@ -234,12 +234,14 @@ export async function collectLive(opts) {
                 if (Object.keys(config).length)
                     extras.config = config;
                 const broker = {};
-                for (const [name, cmd] of Object.entries(BROKER_KEYS)) {
+                // Celery does not run on Redis Cluster, and in a cluster these fixed keys live on one shard: every other shard would answer MOVED,
+                // and the audit would then report its own errors back as findings.
+                for (const [name, cmd] of Object.entries(sample.cluster_enabled ? {} : BROKER_KEYS)) {
                     const n = await probe([...cmd]);
                     if (typeof n === "number")
                         broker[name] = n;
                 }
-                if (Object.keys(broker).length === Object.keys(BROKER_KEYS).length)
+                if (!sample.cluster_enabled && Object.keys(broker).length === Object.keys(BROKER_KEYS).length)
                     extras.broker = broker;
                 extras.slowlog_slower_than_usec = await cfg("slowlog-log-slower-than");
                 extras.slowlog_max_len = await cfg("slowlog-max-len");

@@ -78,21 +78,37 @@ examples:
   kv-audit doctor acl --provider redis-cloud`;
 const round = (n, p = 2) => (n === undefined ? undefined : Math.round(n * 10 ** p) / 10 ** p);
 const PRIVACY_LINE = "kept: memory, ops, hit rate, evictions, cpu, clients, replication, keyspace counts, command stats. removed: host, port, password, user, ip addresses, run id, file paths, key names, values, client names";
+/** One row per rule and severity: on a cluster the same finding repeats once per node, so say how many nodes and show the first. */
+export function groupByRule(firing) {
+    const rows = [];
+    for (const x of firing) {
+        const row = rows.find((r) => r.rule === x.rule && r.severity === x.severity);
+        if (row) row.nodes += 1;
+        else rows.push({ rule: x.rule, severity: x.severity, confidence: x.confidence, summary: x.summary, nodes: 1, first: x.node });
+    }
+    return rows.map((r) => ({
+        rule: r.rule,
+        severity: r.severity,
+        confidence: r.confidence,
+        summary: r.nodes > 1 ? `${r.summary} (${r.nodes} nodes; ${r.first ?? "first node"} shown)` : r.summary,
+    }));
+}
 function findingsSummary(snap) {
     const f = snap.findings;
     const firing = sortFindings(f).filter((x) => x.status === "firing");
     const ok = f.filter((x) => x.status === "ok").length;
     const idk = f.filter((x) => x.status === "insufficient_data");
+    const rows = groupByRule(firing);
     const out = {
-        count: `${firing.length} firing, ${ok} ok, ${idk.length} insufficient data, of ${f.length} checks`,
+        count: `${rows.length} firing${rows.length === firing.length ? "" : ` (${firing.length} counting each node)`}, ${ok} ok, ${idk.length} insufficient data, of ${f.length} checks`,
     };
     out.firing =
         firing.length === 0
             ? "0 checks firing in this sample"
-            : firing.map((x) => ({ rule: x.rule, severity: x.severity, confidence: x.confidence, summary: x.summary }));
+            : rows;
     if (idk.length)
         out.needs_more_data = idk.map((x) => x.rule);
-    const caveats = firing.filter((x) => x.caveat?.includes("has been up only")).map((x) => x.rule);
+    const caveats = [...new Set(firing.filter((x) => x.caveat?.includes("has been up only")).map((x) => x.rule))];
     if (caveats.length)
         out.young_instance = `${caveats.join(", ")}: this instance was started recently, so treat these as unconfirmed until a later run`;
     return out;
