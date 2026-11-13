@@ -25,6 +25,7 @@ on stdout; exit code 2 is a usage error, 1 any other failure.
 - `kv-audit doctor access [--deployment <id>]`  what access each deployment needs, what is never needed, how far it was tested
 - `kv-audit doctor acl --provider <self|dragonfly|redis-cloud> [--version x.y]`  minimal read-only user
 - `kv-audit doctor rules`  every check, its threshold and source; `kv-audit doctor commands`  every command it can send
+- `kv-audit report <snapshot> [--code <findings.json>] [--out <file>]`  write a health report (markdown) with a scorecard; `kv-audit report --check <file>`  check it after the text is filled in
 - `kv-audit login [<name>]`  the user saves a connection in their own terminal (hidden password prompt); no name lists saved names
 - `kv-audit login --remove <name>`  delete a saved connection (no terminal needed; a name that is not there is a no-op)
 - `kv-audit instructions [--ref <name>|--refs]`  print these instructions (the markdown files next to the script)

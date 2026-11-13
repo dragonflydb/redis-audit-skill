@@ -118,7 +118,7 @@ export const INSTANCE_RULES = [
         evaluate(c) {
             if (notApplicable(c)) return ok("does not apply: not checked on Dragonfly", "snapshot_only");
             const b = extra(c, "broker");
-            if (!b) return idk("queue sizes were not read (offline file, or the user cannot run LLEN, ZCARD and HLEN)");
+            if (!b) return idk("queue sizes were not read: this is a cluster, an offline file, or the user is not allowed to read them");
             const seen = (b.celery_queue ?? 0) > 0 || (b.unacked_index ?? 0) > 0 || (b.unacked ?? 0) > 0;
             if (!seen) return ok("no Celery default queue or unacked entries seen (only the default queue name is checked)", "confirmed_now", b);
             const p = policy(c);

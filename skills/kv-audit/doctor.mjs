@@ -135,7 +135,7 @@ function cloudBlock(snap) {
         notes: c.notes.length ? c.notes : undefined,
     };
 }
-function summarize(snap, file) {
+export function summarize(snap, file) {
     if (snap.nodes.length === 0) {
         const fnd = findingsSummary(snap);
         return {

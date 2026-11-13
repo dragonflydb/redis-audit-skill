@@ -4,6 +4,7 @@ import { doctorCommand } from "./doctor.mjs";
 import { homeView } from "./home.mjs";
 import { loginCommand } from "./login.mjs";
 import { instructionsCommand } from "./instructions.mjs";
+import { reportCommand } from "./report.mjs";
 import { VERSION } from "./version.mjs";
 const DESCRIPTION = "Read-only audit for Redis, Valkey, and Dragonfly datastores. Writes a sanitized snapshot; never changes your data.";
 const TOP_LEVEL_HELP = `Key-Value Audit (kv-audit) — ${DESCRIPTION}
@@ -13,6 +14,7 @@ usage: kv-audit <command> [flags]
 commands:
   doctor   collect a read-only snapshot and list findings
   login    save a datastore connection by name, in your own terminal (hidden password prompt)
+  report   build a health report (markdown) with a scorecard from a snapshot, and check it after the text is filled
   instructions   print the audit instructions an agent follows (they sit next to this script)
 
 run \`kv-audit <command> --help\` for flags and examples`;
@@ -27,8 +29,9 @@ export async function main(argv = process.argv.slice(2)) {
         commands: {
             doctor: async (args) => compact(await doctorCommand(args)),
             login: async (args) => compact(await loginCommand(args)),
+            report: async (args) => compact(reportCommand(args)),
             instructions: async (args) => compact(instructionsCommand(args)),
         },
-        renderUnknownCommand: (command) => `${encode({ error: `unknown command: ${command}`, code: "VALIDATION_ERROR", help: ["commands: doctor, login, instructions. Run `kv-audit --help`"] })}\n`,
+        renderUnknownCommand: (command) => `${encode({ error: `unknown command: ${command}`, code: "VALIDATION_ERROR", help: ["commands: doctor, login, report, instructions. Run `kv-audit --help`"] })}\n`,
     });
 }
