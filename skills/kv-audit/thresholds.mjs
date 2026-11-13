@@ -30,5 +30,11 @@ export const DEFAULT_THRESHOLDS = {
     evict_samples_target: 10, // Redis eviction docs: 10 is close to true LRU (default 5)
     client_buffer_pct: 10, // heuristic: no source gives a number
     df_self_inflicted_share: 0.1, // heuristic: O(N) commands taking over 10% of command time are a real cause of the CPU, a few calls are not
+    score_deduct_high: 40, // heuristic: points taken from an area for each distinct high-severity finding (health report)
+    score_deduct_warn: 20, // heuristic
+    score_deduct_info: 5, // heuristic
+    code_deduct_high: 30, // heuristic: points taken from the code review row for each high-severity code finding
+    code_deduct_medium: 15, // heuristic
+    code_deduct_low: 5, // heuristic
     df_cpu_pct: 80, // a command thread at 80% of one core or more: one more traffic spike and it saturates; change with --thresholds
 };

@@ -57,6 +57,24 @@ describe("CELERY-BROKER", () => {
   });
 });
 
+describe("CELERY-BROKER on a cluster", () => {
+  it("says it does not apply on a cluster-enabled node, instead of reporting missing data", () => {
+    const snap = scenario({});
+    for (const n of snap.nodes) {
+      n.t0.cluster_enabled = true;
+      n.t1.cluster_enabled = true;
+    }
+    const f = evaluate(snap).findings.find((x) => x.rule === "CELERY-BROKER");
+    expect(f.status).toBe("ok");
+    expect(f.summary).toMatch(/does not apply.*Redis Cluster/);
+  });
+  it("still reports missing data on a standalone node that has no queue sizes", () => {
+    const f = run({})("CELERY-BROKER");
+    expect(f.status).toBe("insufficient_data");
+    expect(f.summary).not.toMatch(/cluster/i);
+  });
+});
+
 describe("the allowlist", () => {
   it("allows the new settings and only Celery's default broker keys, by size", () => {
     expect(checkCommand(["CONFIG", "GET", "maxmemory-samples"]).ok).toBe(true);

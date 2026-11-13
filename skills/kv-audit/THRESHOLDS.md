@@ -87,3 +87,10 @@ Agent behaviour: the skill was run by independent agents on fixture repos and sn
 
 `DRAGONFLY-COMPAT.md` (next to this file) records what the Dragonfly docs state, with URLs and the date they were read.
 Items the docs do not state (Sentinel, Redis RDB import, cross-slot behaviour,...) are classified "needs a test", never "works".
+
+## Health report scoring
+
+The scorecard in `kv-audit report` is computed, not judged. Each area starts at 100 and loses points for each distinct firing rule in it: 40 for high, 20 for warn, 5 for info (`score_deduct_*` in `thresholds.mjs`).
+The code review row loses 30, 15 and 5 for high, medium and low code findings (`code_deduct_*`). The same rule seen on several nodes counts once. An area with no measured rule is `n/a` and is left out of the
+overall score, which is the mean of the scored areas; the report states how many areas it covers. These weights are heuristic: they are cache-audit's own choice, not a published standard, and the report says so.
+The report shows severities as High, Medium and Low (a "warn" finding is Medium, an "info" finding is Low), and rows at Medium or above are in bold. Each check also has a plain-English name and meaning in `report-text.mjs`. The Dragonfly rule is not part of any area.

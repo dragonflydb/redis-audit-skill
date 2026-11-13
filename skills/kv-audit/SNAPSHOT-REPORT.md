@@ -115,3 +115,8 @@ When both a snapshot and a code review exist, write ONE report, not two: the Rep
 Pairs: `TTL-COVERAGE` -> writes with no TTL; `CONN-CHURN` -> client or pool built per request; `CACHE-HIT-RATE` -> keys read but never
 written, or too short a TTL; `LAT-COMMANDS` -> the KEYS/HGETALL/SMEMBERS call; `MEM-EVICTING` -> unbounded key growth. Code findings with no matching
 snapshot rule go under `Other code findings`. End with the next steps from Step 5 of the main instructions. Do not repeat the same evidence twice.
+
+## Health report (optional file)
+
+After the live check the agent can offer a health report: `kv-audit report <snapshot> --code <findings.json>` writes a markdown file with a fixed structure (header, key numbers, scorecard, findings per area, code review table).
+Every area lists every check that ran (passed, firing, or not measurable on this deployment), so a reader can see exactly what was checked. The script computes every number, score and severity and locks those blocks; the agent fills only the summary, one note per area with findings, and the next steps, then runs `kv-audit report --check`. See Step 4b of the main instructions.
