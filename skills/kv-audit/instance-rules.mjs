@@ -117,8 +117,11 @@ export const INSTANCE_RULES = [
         sources: [SRC.celeryDocs, SRC.evictionDocs],
         evaluate(c) {
             if (notApplicable(c)) return ok("does not apply: not checked on Dragonfly", "snapshot_only");
+            // Celery does not run on Redis Cluster, and the collector does not read the queue keys there (they live on one shard, so the others would
+            // answer MOVED). Say it does not apply, instead of "data missing", which no change of permissions could fix.
+            if (c.node.t1.cluster_enabled) return ok("does not apply: Celery does not run on Redis Cluster, so its queue keys are not read", "snapshot_only");
             const b = extra(c, "broker");
-            if (!b) return idk("queue sizes were not read: this is a cluster, an offline file, or the user is not allowed to read them");
+            if (!b) return idk("queue sizes were not read (an offline file, or the user is not allowed to read them)");
             const seen = (b.celery_queue ?? 0) > 0 || (b.unacked_index ?? 0) > 0 || (b.unacked ?? 0) > 0;
             if (!seen) return ok("no Celery default queue or unacked entries seen (only the default queue name is checked)", "confirmed_now", b);
             const p = policy(c);
