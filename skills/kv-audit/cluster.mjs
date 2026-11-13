@@ -31,12 +31,16 @@ export function parseShards(reply, seed) {
         for (const raw of Array.isArray(sh.nodes) ? sh.nodes : []) {
             const n = pairs(raw);
             const endpoint = str(n.endpoint);
-            if (endpoint === "?")
-                continue; // misconfigured announced hostname: treat as unknown
             const host = endpoint || str(n.hostname) || str(n.ip) || seed.host;
             const port = seed.tls ? (int(n["tls-port"]) ?? int(n.port)) : (int(n.port) ?? int(n["tls-port"]));
-            if (!port)
+            if (endpoint === "?" || !port) {
+                // Retain unreadable primaries so snapshot building reports an incomplete audit.
+                if (n.role === "master") out.push({ role: "master", slots, error: {
+                    code: endpoint === "?" ? "UNKNOWN_ENDPOINT" : "MISSING_PORT",
+                    message: "the primary has no usable announced endpoint or port",
+                } });
                 continue;
+            }
             out.push({ role: str(n.role), host, port, slots: str(n.role) === "master" ? slots : 0, health: str(n.health) || undefined });
         }
     }
@@ -66,6 +70,8 @@ export async function collectCluster(opts) {
     const primaries = discovered.filter((n) => n.role === "master");
     opts.log?.(`cluster: ${primaries.length} primaries, ${discovered.length - primaries.length} replicas (replicas are not read)`);
     const results = await Promise.all(primaries.map(async (n) => {
+        if (n.error)
+            return n;
         try {
             const collection = await collectLive({ ...opts, target: { ...opts.target, host: n.host, port: n.port } });
             return { collection, role: "master", slots: n.slots };
@@ -80,5 +86,5 @@ export async function collectCluster(opts) {
             "the addresses the cluster announces may not be reachable from here (private IPs); run kv-audit inside that network",
         ]);
     }
-    return { nodes: results, hosts: [...new Set(primaries.map((n) => n.host))] };
+    return { nodes: results, hosts: [...new Set(primaries.map((n) => n.host).filter(Boolean))] };
 }

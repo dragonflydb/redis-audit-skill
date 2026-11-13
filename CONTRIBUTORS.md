@@ -76,7 +76,7 @@ Run against real servers: local Redis, Valkey, and Dragonfly (Docker), a self-ma
 
 | Area | State |
 |---|---|
-| Unit suite (Node 22 and 24) | 297/297 pass (last run on Node 26; earlier on 22 and 24); no install step |
+| Unit suite (Node 22 and 24) | 378/378 pass on each runtime; no install step |
 | Redis 6.2 and 7.4: live, TLS, cluster, offline file | Tested against real servers in Docker |
 | Valkey 9.1.3 | Live collection and authentication exercised in Docker; engine identification and CPU interpretation still need correction |
 | Dragonfly df-v2.1 | Live in Docker, under about 1M ops/s, and with its minimal ACL user |

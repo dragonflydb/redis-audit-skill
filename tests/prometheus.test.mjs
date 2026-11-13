@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "./test-expect.mjs";
 import { baseUrl, collectPrometheus, parseSelector } from "../skills/kv-audit/cloud-prometheus.mjs";
 import { buildCloudSnapshot } from "../skills/kv-audit/build.mjs";
 import { evaluate } from "../skills/kv-audit/engine.mjs";
+import { scenario } from "./test-helpers.mjs";
 import { startPromFake } from "./test-fake-prometheus.mjs";
 let fake;
 // A test may start more than one fake (it calls `run` twice); close every one, or the process never exits.
@@ -43,6 +44,7 @@ describe("prometheus: redis_exporter (Redis)", () => {
         expect(m.ReadOpsPerSec.avg).toBe(2400);
         expect(m.WriteOpsPerSec.avg).toBe(600);
         expect(m.EngineCPUUtilization).toMatchObject({ max: 72, avg: 40 });
+        expect(m.EngineCPUUtilization).toMatchObject({ source: "main_thread", scope: "node" });
         expect(m.DatabaseMemoryUsagePercentage).toMatchObject({ max: 62, avg: 55 });
         expect(m.CmdUsPerCall.max).toBe(1800);
         expect(data.history_days).toBeGreaterThan(13);
@@ -82,6 +84,7 @@ describe("prometheus only: the Dragonfly check without a live Redis", () => {
     it("reads which commands ran, and a busy command thread with a clean command mix is worth a test, with the unchecked parts named", async () => {
         const { data } = await run({ flavor: "redis" });
         expect(data.commands).toMatchObject({ get: 1_000_000, set: 300_000 });
+        expect(data.nodes[0].commands).toMatchObject({ get: 1_000_000, set: 300_000 });
         const fit = await dfFit({ cpuHi: 95 });
         expect(fit.status).toBe("firing");
         expect(fit.confidence).toBe("needs_history");
@@ -97,6 +100,126 @@ describe("prometheus only: the Dragonfly check without a live Redis", () => {
     it("cannot rule out unsupported commands when none could be read, so it does not recommend", async () => {
         const fit = await dfFit({ cpuHi: 95, commands: {} });
         expect(fit.status).toBe("insufficient_data");
+    });
+    it("does not borrow command history from a quiet primary or replica", async () => {
+        for (const role of ["master", "slave"]) {
+            const instances = [
+                { instance: "busy.internal:9121", job: "orders", role: "master", cpuHi: 95, commands: {} },
+                { instance: "quiet.internal:9121", job: "orders", role, cpuHi: 5, commands: { get: 1000 } },
+            ];
+            const { data } = await run({ flavor: "redis", instances }, { selector: 'job="orders"' });
+            expect(data.commands).toEqual({ get: 1000 });
+            const fit = f(analyse(data), "DF-FIT");
+            expect(fit.status, role).toBe("insufficient_data");
+            expect(fit.evidence).toMatchObject({ cpu_node: "node-0", cpu_main_pct: 95, application_commands: 0 });
+        }
+    });
+    it("uses the busy primary's command history and keeps instance identities out of the snapshot", async () => {
+        const instances = [
+            { instance: "busy.internal:9121", job: "orders", role: "master", cpuHi: 95, commands: { get: 1000 } },
+            { instance: "quiet.internal:9121", job: "orders", role: "master", cpuHi: 5, commands: { keys: 100 } },
+        ];
+        const { data, identifiers } = await run({ flavor: "redis", instances }, { selector: 'job="orders"' });
+        expect(data.nodes.map((n) => n.commands)).toEqual([{ get: 1000 }, { keys: 100 }]);
+        const s = analyse(data);
+        expect(f(s, "DF-FIT")).toMatchObject({ status: "firing", evidence: { cpu_node: "node-0", application_commands: 1 } });
+        for (const id of identifiers) expect(JSON.stringify(s)).not.toContain(id);
+    });
+    it("cannot qualify a multi-node history that only has aggregate command counts", async () => {
+        const instances = [
+            { instance: "a:9121", job: "orders", role: "master" },
+            { instance: "b:9121", job: "orders", role: "master" },
+        ];
+        const { data } = await run({ flavor: "redis", cpuHi: 95, instances }, { selector: 'job="orders"' });
+        for (const n of data.nodes) delete n.commands;
+        expect(data.commands.get).toBeGreaterThan(0);
+        expect(f(analyse(data), "DF-FIT").status).toBe("insufficient_data");
+    });
+    it("still checks compatibility blockers reported by another node", async () => {
+        const instances = [
+            { instance: "busy.internal:9121", job: "orders", role: "master", cpuHi: 95, commands: { get: 1000 } },
+            { instance: "replica.internal:9121", job: "orders", role: "slave", cpuHi: 5, commands: { fcall: 100 } },
+        ];
+        const { data } = await run({ flavor: "redis", instances }, { selector: 'job="orders"' });
+        delete data.commands; // the per-node history must retain blockers too
+        const fit = f(analyse(data), "DF-FIT");
+        expect(fit.status).toBe("ok");
+        expect(fit.evidence.blockers).toContain("fcall");
+    });
+    it("requires memory and eviction measurements on every primary", async () => {
+        const { data } = await run({ flavor: "redis", cpuHi: 95 });
+        for (const metric of ["DatabaseMemoryUsagePercentage", "Evictions"]) {
+            const incomplete = structuredClone(data);
+            const missing = structuredClone(incomplete.nodes[0]);
+            missing.id = "node-1";
+            delete missing.metrics[metric];
+            incomplete.nodes.push(missing);
+            expect(f(analyse(incomplete), "DF-FIT").status, metric).toBe("insufficient_data");
+        }
+    });
+    it("requires application command history even when audit commands are present", async () => {
+        expect((await dfFit({ cpuHi: 95, commands: { info: 100, "config|get": 50, dbsize: 10, llen: 10, hlen: 10, zcard: 10 } })).status).toBe("insufficient_data");
+    });
+    it("keeps live and historical prerequisites separate", async () => {
+        const { data } = await run({ flavor: "redis", cpuHi: 95 });
+        for (const gap of ["commands", "memory"]) {
+            const s = scenario(); // valid, quiet live data must not complete incomplete historical evidence
+            s.cloud = structuredClone(data);
+            if (gap === "commands") {
+                delete s.cloud.commands;
+                for (const n of s.cloud.nodes) delete n.commands;
+            }
+            else delete s.cloud.nodes[0].metrics.DatabaseMemoryUsagePercentage;
+            expect(evaluate(s).findings.find((x) => x.rule === "DF-FIT").status, gap).toBe("insufficient_data");
+        }
+    });
+    it("does not accept CPU history without source and scope", async () => {
+        const { data } = await run({ flavor: "redis", cpuHi: 95 });
+        delete data.nodes[0].metrics.EngineCPUUtilization.scope;
+        expect(f(analyse(data), "DF-FIT").status).toBe("insufficient_data");
+    });
+    it("cannot call the target quiet when a primary lacks usable CPU history", async () => {
+        const instances = [
+            { instance: "a:9121", job: "orders", role: "master", cpuHi: 5 },
+            { instance: "b:9121", job: "orders", role: "master", cpuHi: 95 },
+        ];
+        const { data } = await run({ flavor: "redis", instances }, { selector: 'job="orders"' });
+        for (const invalid of [undefined, { source: "process" }, { scope: "database_average" }, { max: 100.01 }]) {
+            const incomplete = structuredClone(data);
+            if (invalid) Object.assign(incomplete.nodes[1].metrics.EngineCPUUtilization, invalid);
+            else delete incomplete.nodes[1].metrics.EngineCPUUtilization;
+            const fit = f(analyse(incomplete), "DF-FIT");
+            expect(fit.status).toBe("insufficient_data");
+            expect(fit.summary).toMatch(/CPU is missing or unusable/);
+            expect(fit.evidence).toMatchObject({ cpu_main_pct: 5, cpu_node: "node-0" });
+        }
+    });
+    it("can call the primaries quiet when only a replica lacks CPU history", async () => {
+        const instances = [
+            { instance: "a:9121", job: "orders", role: "master", cpuHi: 5 },
+            { instance: "b:9121", job: "orders", role: "master", cpuHi: 10 },
+            { instance: "replica:9121", job: "orders", role: "slave", cpuHi: 95 },
+        ];
+        const { data } = await run({ flavor: "redis", instances }, { selector: 'job="orders"' });
+        delete data.nodes[2].metrics.EngineCPUUtilization;
+        const fit = f(analyse(data), "DF-FIT");
+        expect(fit).toMatchObject({ status: "ok", evidence: { cpu_main_pct: 10, cpu_node: "node-1" } });
+        expect(fit.summary).toMatch(/not CPU-bound/);
+    });
+    it("requires live cluster discovery only when live evidence is used", async () => {
+        const instances = [
+            { instance: "a:9121", job: "orders", role: "master", cpuHi: 95 },
+            { instance: "b:9121", job: "orders", role: "master", cpuHi: 5 },
+        ];
+        const { data } = await run({ flavor: "redis", instances }, { selector: 'job="orders"' });
+        const s = scenario({ cpuPct: 95 });
+        s.nodes[0].t1.cluster_enabled = true;
+        s.cloud = data;
+        const fit = () => evaluate(s).findings.find((f) => f.rule === "DF-FIT");
+        expect(fit()).toMatchObject({ status: "firing", evidence: { cpu_source: "prometheus-redis", history_requested_days: 14 } });
+        s.cloud.history_days = 0; // falls back to the otherwise qualifying live sample
+        expect(fit().status).toBe("insufficient_data");
+        expect(fit().summary).toMatch(/--all-nodes/);
     });
 });
 
@@ -212,6 +335,11 @@ describe("prometheus: Redis Cloud's own endpoint (redis_server_*, namedprocess_*
         expect(data.nodes[0].metrics.EngineCPUUtilization).toMatchObject({ max: 60, avg: 30 });
         expect(data.nodes[1].metrics.EngineCPUUtilization).toMatchObject({ max: 60, avg: 30 });
         expect(data.nodes[2].metrics.EngineCPUUtilization).toBeUndefined();
+        expect(data.nodes[0].metrics.EngineCPUUtilization.scope).toBe("database_average");
+        // Even a high estimate plus a command sample cannot establish a measured shard bottleneck.
+        data.nodes[0].metrics.EngineCPUUtilization.max = 95;
+        data.commands = { get: 1000 };
+        expect(f(analyse(data), "DF-FIT").status).toBe("insufficient_data");
     });
     it("keeps the database id, name and shard ids out of the snapshot", async () => {
         const { data, identifiers } = await run({ flavor: "rediscloud" });

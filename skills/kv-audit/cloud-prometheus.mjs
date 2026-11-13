@@ -170,8 +170,14 @@ export async function collectPrometheus(opts) {
                 .map((stat) => ({ stat, values: results.get(`${p.metric}\u0000${stat}`)?.get(inst) ?? dbValues(stat) ?? [] }))
                 .filter((x) => x.values.length)
                 .map((x) => ({ stat: { max: "Maximum", avg: "Average", min: "Minimum", sum: "Sum" }[x.stat], values: x.values }));
-            if (list.length)
-                byInstance.get(inst)[p.metric] = aggregate(list);
+            if (list.length) {
+                const metric = aggregate(list);
+                if (p.metric === "EngineCPUUtilization") {
+                    metric.source = "main_thread";
+                    metric.scope = results.get(`${p.metric}\u0000max`)?.has(inst) ? "node" : "database_average";
+                }
+                byInstance.get(inst)[p.metric] = metric;
+            }
         }
     }
     // Evictions and rejected connections are hourly totals: the busiest hour is the maximum of the same series
@@ -200,15 +206,22 @@ export async function collectPrometheus(opts) {
     // Which commands ran over the whole window (names and counts only). Without INFO this is how the Dragonfly check learns whether anything in use
     // is unsupported there, and whether KEYS is in use. Best effort: a Prometheus that refuses a 14-day increase just leaves it out.
     let commands;
+    const commandsByInstance = new Map();
     if (flavor === "redis") {
         try {
-            const r = await instant(`sum by (cmd) (increase(redis_commands_total${braces(sel)}[${Math.max(1, Math.round(opts.days))}d])) > 0`);
+            const r = await instant(`sum by (instance, cmd) (increase(redis_commands_total${braces(sel)}[${Math.max(1, Math.round(opts.days))}d])) > 0`);
             const seen = {};
-            for (const s of r.slice(0, 400)) {
+            for (const s of r.slice(0, 400 * instances.length)) {
+                const inst = s.metric?.instance;
                 const name = String(s.metric?.cmd ?? "");
                 const n = Math.round(Number(s.value?.[1]));
-                if (/^[a-z0-9_|.-]{1,64}$/.test(name) && Number.isFinite(n) && n > 0)
-                    seen[name] = n;
+                if ((inst && !byInstance.has(inst)) || !/^[a-z0-9_|.-]{1,64}$/.test(name) || !Number.isFinite(n) || n <= 0) continue;
+                seen[name] = (seen[name] ?? 0) + n;
+                if (inst) {
+                    const own = commandsByInstance.get(inst) ?? {};
+                    own[name] = (own[name] ?? 0) + n;
+                    commandsByInstance.set(inst, own);
+                }
             }
             if (Object.keys(seen).length)
                 commands = seen;
@@ -222,7 +235,8 @@ export async function collectPrometheus(opts) {
     let shard = 0;
     const nodes = instances.map((inst, i) => {
         const role = roles.get(inst) ?? "unknown";
-        return { id: `node-${i}`, role, shard: role === "primary" ? shard++ : 0, metrics: byInstance.get(inst) };
+        return { id: `node-${i}`, role, shard: role === "primary" ? shard++ : 0, metrics: byInstance.get(inst),
+            ...(commandsByInstance.has(inst) ? { commands: commandsByInstance.get(inst) } : {}) };
     });
     const primaries = nodes.filter((n) => n.role === "primary").length;
     const historyDays = stamps.length ? Math.min(opts.days, Math.max(0, (end - Math.min(...stamps)) / 86400)) : 0;

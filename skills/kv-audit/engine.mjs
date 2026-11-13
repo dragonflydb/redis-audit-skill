@@ -93,7 +93,7 @@ export function evaluate(snapshot, overrides = {}) {
         else
             findings.push({ ...per[0], node: undefined, summary: `${per[0].summary} (${nodes[0].id} shown; ${per[0].status === "ok" ? "ok" : "same status"} on all ${nodes.length} nodes)` });
     }
-    const fit = dragonflyFit({ snapshot, nodes, findings, t });
+    const fit = dragonflyFit({ snapshot, findings, t });
     if (fit)
         findings.push(fit);
     const counts = {

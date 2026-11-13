@@ -82,8 +82,15 @@ export async function startPromFake(o) {
                 return vector(() => ({ metric: { version: "df-v1.30.0" }, v: "1" }));
             if (q.startsWith("dragonfly_master"))
                 return vector((i) => ({ v: i.role === "slave" ? "0" : "1" }));
-            if (q.startsWith("sum by (cmd)"))
-                return send(200, { status: "success", data: { resultType: "vector", result: Object.entries(o.commands ?? { get: 1_000_000, set: 300_000 }).map(([cmd, n]) => ({ metric: { cmd }, value: [1, String(n)] })) } });
+            if (q.startsWith("sum by (instance, cmd)")) {
+                const sums = new Map();
+                for (const i of pick) for (const [cmd, n] of Object.entries(i.commands ?? o.commands ?? { get: 1_000_000, set: 300_000 })) {
+                    const key = `${i.instance}\u0000${cmd}`;
+                    const calls = Number(sums.get(key)?.value[1] ?? 0) + n;
+                    sums.set(key, { metric: { cmd, instance: i.instance }, value: [1, String(calls)] });
+                }
+                return send(200, { status: "success", data: { resultType: "vector", result: [...sums.values()] } });
+            }
             if (q.startsWith("redis_memory_max_bytes") || q.startsWith("dragonfly_memory_max_bytes"))
                 return vector(() => ({ v: String(8 * 1024 ** 3) }));
             return send(200, { status: "success", data: { resultType: "vector", result: [] } });
@@ -165,7 +172,11 @@ export async function startPromFake(o) {
         for (let t = start; t <= end; t += step)
             if (t >= retentionStart && !(o.noMainThreadCpu && hi === 0))
                 values.push([t, String(value)]);
-        return send(200, { status: "success", data: { resultType: "matrix", result: values.length ? pick.map((i) => ({ metric: { instance: i.instance }, values })) : [] } });
+        return send(200, { status: "success", data: { resultType: "matrix", result: values.length ? pick.map((i) => ({
+            metric: { instance: i.instance },
+            values: m("redis_cpu_user_main_thread") && i.cpuHi !== undefined
+                ? values.map(([t]) => [t, String(isMax ? i.cpuHi : Math.min(lo, i.cpuHi))]) : values,
+        })) : [] } });
     });
     await new Promise((r) => server.listen(0, "127.0.0.1", r));
     const port = server.address().port;

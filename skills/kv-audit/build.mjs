@@ -16,12 +16,15 @@ export function buildSnapshot(c, ctx) {
     const derived = derive(c.t0, c.t1, c.window_s);
     const warnings = [...ctx.warnings, ...(c.notes ?? [])];
     if (c.memory_from) {
+        derived.memory_scope = c.memory_from.scope;
+        derived.memory_scope_shards = c.memory_from.shards;
         warnings.push(`memory_limit_from_redis_cloud_prometheus: maxmemory and used memory are the sum over this database's ${c.memory_from.shards} primary shard(s) of redis_server_maxmemory and redis_server_used_memory, because INFO has no maxmemory`);
     }
     if (c.cpu_override) {
         // Redis Cloud answers INFO's CPU fields with 0.00; the provider's Prometheus endpoint has the real counters, per shard.
         derived.cpu_main_pct = c.cpu_override.pct;
         derived.cpu_source = c.cpu_override.source;
+        derived.cpu_metric = c.cpu_override.metric;
         derived.cpu_scope_shards = c.cpu_override.shards;
         derived.cpu_scope = c.cpu_override.scope;
         warnings.push(c.cpu_override.scope === "database"
