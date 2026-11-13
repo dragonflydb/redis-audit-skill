@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AxiError } from "./axi.mjs";
 import { flagHelp, parseFlags, wantsHelp } from "./flags.mjs";
 import { summarize } from "./doctor.mjs";
 import { SCHEMA } from "./schema.mjs";
-import { CONFIDENCE_WORD, PLAIN, PLAIN_SAW, SEVERITY_WORD, plainText } from "./report-text.mjs";
+import { CONFIDENCE_WORD, PLAIN, PLAIN_SAW, SEVERITY_WORD, plainCaveat, plainText } from "./report-text.mjs";
 import { DEFAULT_THRESHOLDS } from "./thresholds.mjs";
 
 /**
@@ -29,7 +29,9 @@ export const AREAS = [
 const EXCLUDED = new Set(["DF-FIT"]);
 // Titles lose any parenthetical (the CPU rule names other engines there); the report is about this instance.
 // On a cluster the engine appends "(node-0 shown; ok on all 6 nodes)" to a summary; say it plainly instead.
-const tidy = (t) => String(t ?? "").replace(/ \(node-\d+ shown; (?:ok|same status) on all (\d+) nodes\)$/, " (all $1 nodes)");
+// The number in the summary comes from one node, so the note keeps saying which: "all nodes passed" does not mean "all nodes measured the same".
+const tidy = (t) =>
+    String(t ?? "").replace(/ \((node-\d+) shown; (ok|same status) on all (\d+) nodes\)$/, (_m, node, kind, n) => ` (measured on ${node}; ${kind === "ok" ? `all ${n} nodes passed` : `same result on all ${n} nodes`})`);
 const SEV_RANK = { high: 3, warn: 2, info: 1 };
 const CODE_SEV = ["high", "medium", "low"];
 const CODE_RANK = { high: 3, medium: 2, low: 1 };
@@ -40,16 +42,31 @@ const cell = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\s*\n\s*/g, "
 const bold = (s, on) => (on ? `**${s}**` : String(s));
 const sha = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
 
-/** Groups the same rule across nodes: worst severity wins, and the number of nodes is kept. */
+/**
+ * Groups the same rule across nodes: worst severity wins, and the number of nodes is kept. The caveats of every grouped node are kept too (each once),
+ * whichever node supplies the summary: a recently restarted node's warning must not disappear because a settled node came first.
+ */
 function firingByRule(findings) {
     const byRule = new Map();
+    // A caveat is several sentences, and nodes differ only in small numbers (an uptime of 239s or 240s), so each sentence is kept once, compared with digits ignored.
+    const addCaveat = (into, caveat) => {
+        for (const s of String(caveat ?? "").replace(/\s+/g, " ").trim().split(/(?<=\.)\s+(?=[A-Z])/)) {
+            const sentence = s.trim();
+            const key = sentence.toLowerCase().replace(/\d+/g, "#").replace(/[.\s]+$/, "");
+            if (sentence && !into.has(key)) into.set(key, sentence);
+        }
+    };
     for (const f of findings) {
         if (f.status !== "firing" || EXCLUDED.has(f.rule)) continue;
         const cur = byRule.get(f.rule);
-        if (!cur) byRule.set(f.rule, { ...f, nodes: 1 });
-        else {
+        if (!cur) {
+            const caveats = new Map();
+            addCaveat(caveats, f.caveat);
+            byRule.set(f.rule, { ...f, nodes: 1, caveats });
+        } else {
             cur.nodes += 1;
-            if ((SEV_RANK[f.severity] ?? 0) > (SEV_RANK[cur.severity] ?? 0)) Object.assign(cur, { ...f, nodes: cur.nodes });
+            addCaveat(cur.caveats, f.caveat);
+            if ((SEV_RANK[f.severity] ?? 0) > (SEV_RANK[cur.severity] ?? 0)) Object.assign(cur, { ...f, nodes: cur.nodes, caveats: cur.caveats });
         }
     }
     return byRule;
@@ -124,10 +141,23 @@ function keyNumbers(snap) {
     const out = [];
     const num = (n) => Math.round(Number(n)).toLocaleString("en-US");
     if (s.ops_per_sec !== undefined) out.push(["Traffic", `${num(s.ops_per_sec)} commands per second`]);
-    if (s.memory) out.push(["Memory", s.memory.used_pct_of_max !== undefined ? `${num(s.memory.used_mb)} MB used of ${num(s.memory.maxmemory_mb)} MB allowed (${Math.round(s.memory.used_pct_of_max)}%)` : `${num(s.memory.used_mb_total)} MB used across the cluster; the fullest node is ${String(s.memory.fullest_node).replace(/^(\S+) at (\d+(?:\.\d+)?)% of its maxmemory$/, "$1, at $2% of its limit")}`]);
+    if (s.memory) {
+        const m = s.memory;
+        let value;
+        // Chosen by how many nodes were read, not by whether a limit exists: a standalone server can have no limit at all.
+        if (snap.nodes.length > 1) {
+            const fullest = /^(\S+) at (\d+(?:\.\d+)?)% of its maxmemory$/.exec(String(m.fullest_node));
+            value = `${num(m.used_mb_total)} MB used across the cluster; ${fullest ? `the fullest node is ${fullest[1]}, at ${fullest[2]}% of its limit` : "no memory limit is set on the nodes"}`;
+        } else if (m.used_pct_of_max !== undefined) value = `${num(m.used_mb)} MB used of ${num(m.maxmemory_mb)} MB allowed (${Math.round(m.used_pct_of_max)}%)`;
+        else value = `${num(m.used_mb)} MB used, ${m.maxmemory_mb === "unlimited" ? "with no memory limit set" : "and this server does not report its memory limit"}`;
+        out.push(["Memory", value]);
+    }
     if (s.hit_rate_window !== undefined) out.push(["Reads that found their key", `${Math.round(s.hit_rate_window * 100)}% (during this sample)`]);
     if (s.evictions_per_sec !== undefined) out.push(["Keys deleted to make room", `${num(s.evictions_per_sec)} per second`]);
-    if (s.cpu_main_pct !== undefined) {
+    if (snap.meta.engine === "dragonfly") {
+        // Dragonfly runs commands on every thread, so there is no single main thread to quote.
+        if (s.cpu_all_threads_pct !== undefined) out.push(["CPU across all threads", String(s.cpu_all_threads_pct).replace(/^([\d.]+)/, (v) => `${Math.round(Number(v))}%`)]);
+    } else if (s.cpu_main_pct !== undefined) {
         const m = /^([\d.]+) \((?:hottest: )?(.*)\)$/.exec(String(s.cpu_main_pct));
         out.push(["Busiest Redis thread", m ? `${Math.round(Number(m[1]))}% of one core (on ${m[2]})` : `${Math.round(Number(s.cpu_main_pct))}% of one core`]);
     }
@@ -151,7 +181,10 @@ export function buildReport(snap, code, t = DEFAULT_THRESHOLDS) {
     const totals = { run: all.length, firing: all.filter((c) => c.status === "firing").length, ok: all.filter((c) => c.status === "ok").length, na: all.filter((c) => c.status === "insufficient_data").length };
     const lines = [];
     lines.push("# Redis health report", "");
-    const head = [`**Instance:** ${target}`, `**Sample:** ${snap.meta.sample_s ? `${snap.meta.sample_s} seconds` : "history only"}`, snap.meta.workload ? `**Workload:** ${snap.meta.workload.class}` : null, `**Captured:** ${when(snap.meta.captured_at)}`].filter(Boolean).join("  \n");
+    // A primary that could not be read is left out of `nodes`, so without this line a 3-primary cluster with one failed read would look like a 2-primary one.
+    const unreadable = (snap.unavailable ?? []).filter((u) => /^node-\d+$/.test(u.section) && /^unreachable/.test(u.reason)).length;
+    const coverage = unreadable > 0 ? `**Coverage:** ${snap.nodes.length} of ${snap.nodes.length + unreadable} primaries could be read. The numbers, scores and findings below cover only those ${snap.nodes.length}.` : null;
+    const head = [`**Instance:** ${target}`, `**Sample:** ${snap.meta.sample_s ? `${snap.meta.sample_s} seconds` : "history only"}`, snap.meta.workload ? `**Workload:** ${snap.meta.workload.class}` : null, `**Captured:** ${when(snap.meta.captured_at)}`, coverage].filter(Boolean).join("  \n");
     lines.push(lock("header", head), "");
     const nums = keyNumbers(snap);
     if (nums.length) lines.push(lock("numbers", ["| Measure | Value |", "|---|---|", ...nums.map(([k, v]) => `| ${cell(k)} | ${cell(v)} |`)].join("\n")), "");
@@ -198,8 +231,11 @@ export function buildReport(snap, code, t = DEFAULT_THRESHOLDS) {
             ? `\n\nWhat we found:\n\n${r.firing.map((f) => {
                 const plain = PLAIN[f.rule] ?? { name: f.rule, meaning: "" };
                 const sure = CONFIDENCE_WORD[f.confidence] ?? f.confidence;
-                const young = String(f.caveat ?? "").includes("has been up only") ? " Redis restarted recently, so run this again later before acting on it." : "";
-                return `- ${bold(plain.name, ABOVE_THRESHOLD.has(f.severity))} (${sev(f.severity)}) ${plain.meaning} What we saw: ${plainText(tidy(PLAIN_SAW[f.rule]?.(f.evidence) ?? f.summary))}${f.nodes > 1 ? ` (on ${f.nodes} nodes)` : ""}. How sure we are: ${sure}.${young}`;
+                // Every caveat of every grouped node, each once. They carry what a reader needs to act correctly (for example that lowering appendfsync
+                // trades durability for speed, or that the busy shard may belong to another database), so none is dropped.
+                const caveats = [...(f.caveats?.values() ?? [])].map((c) => plainCaveat(c).replace(/[.\s]+$/, "")).filter(Boolean);
+                const keep = caveats.length ? ` Keep in mind: ${caveats.join(". ")}.` : "";
+                return `- ${bold(plain.name, ABOVE_THRESHOLD.has(f.severity))} (${sev(f.severity)}) ${plain.meaning} What we saw: ${plainText(tidy(PLAIN_SAW[f.rule]?.(f.evidence) ?? f.summary))}${f.nodes > 1 ? ` (on ${f.nodes} nodes)` : ""}. How sure we are: ${sure}.${keep}`;
             }).join("\n")}`
             : "";
         lines.push(lock(`area-${r.id}`, `${head2}\n\n${count}\n\n${table}${details}`), "");
@@ -289,9 +325,17 @@ export function reportCommand(args) {
         try { text = readFileSync(flags.code, "utf8"); } catch { throw new AxiError("could not read the code findings file", "BAD_CODE_FINDINGS"); }
         code = parseCodeFindings(text);
     }
-    const { markdown, overall } = buildReport(snap, code);
-    const out = flags.out ?? join(tmpdir(), `kv-audit-report-${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z.md`);
-    writeFileSync(out, markdown);
+    // Thresholds the person overrode when the snapshot was collected (`doctor --thresholds`) apply to the scores too, and the report says what it used.
+    const thresholds = { ...DEFAULT_THRESHOLDS, ...(snap.meta?.threshold_overrides ?? {}) };
+    const { markdown, overall } = buildReport(snap, code, thresholds);
+    let out = flags.out;
+    if (out) writeFileSync(out, markdown);
+    else {
+        // No path given: a private, randomly named folder (mode 0700) and exclusive creation, so a pre-made symlink in the shared temp folder cannot make this
+        // write somewhere else, and two reports never overwrite each other.
+        out = join(mkdtempSync(join(tmpdir(), "kv-audit-report-")), "report.md");
+        writeFileSync(out, markdown, { flag: "wx", mode: 0o600 });
+    }
     return {
         report: out,
         overall: overall.score === null ? "not scored" : `${overall.score} / 100 (scored on ${overall.scored} of ${overall.total} areas)`,

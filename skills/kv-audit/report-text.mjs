@@ -9,16 +9,16 @@ export const PLAIN = {
     "MEM-OOM-WRITES": { name: "Are writes being refused because memory is full?", meaning: "Writes are failing because Redis is out of memory.", short: "writes refused, out of memory" },
     "POLICY-MISMATCH": { name: "Does the memory-full setting fit how Redis is used?", meaning: "The setting that decides what to delete when memory is full does not match how this Redis is used. For example, a queue could lose jobs.", short: "memory-full setting does not fit" },
     "TTL-COVERAGE": { name: "Do keys expire?", meaning: "Most keys never expire, so a cache keeps growing until it reaches its limit.", short: "keys never expire" },
-    "CACHE-HIT-RATE": { name: "Are reads finding what they ask for?", meaning: "Most reads find nothing, so the cache is not helping much.", short: "most reads find nothing" },
+    "CACHE-HIT-RATE": { name: "Are reads finding what they ask for?", meaning: "Fewer reads find their key than the target, so the cache is helping less than it should.", short: "hit rate below the target" },
     "MEM-FRAG": { name: "Is memory wasted on fragmentation?", meaning: "Redis is holding noticeably more memory from the system than its data needs.", short: "memory wasted on fragmentation" },
     "MEM-SWAP": { name: "Is the server swapping memory to disk?", meaning: "Part of Redis's memory has been moved to disk, which makes it slow.", short: "server is swapping" },
     "MAXMEM-UNSET": { name: "Is there a memory limit?", meaning: "Redis has no memory limit, so it can grow until the server runs out of memory.", short: "no memory limit set" },
     "EVICT-SAMPLES": { name: "How carefully does Redis choose which keys to delete?", meaning: "When it deletes keys, Redis looks at only a few at random, so it may delete useful ones. Looking at more is more accurate but uses a little more CPU.", short: "deletes keys with little care" },
     "BUF-OMEM": { name: "Are connection buffers using a lot of memory?", meaning: "Connections are holding a lot of memory in their buffers, or some were cut off for using too much.", short: "buffers using a lot of memory" },
-    "OVERSIZED": { name: "Is the instance bigger than it needs to be?", meaning: "Memory and CPU both stayed low, so a smaller instance may be enough.", short: "may be bigger than needed" },
+    "OVERSIZED": { name: "Is the instance bigger than it needs to be?", meaning: "Memory use has stayed low, so a smaller instance may be enough. Check the busiest CPU and traffic over a longer period before making it smaller.", short: "may be bigger than needed" },
     "CLOUD-MEM": { name: "Was memory close to its limit over the last days?", meaning: "In the history window, memory came close to its limit.", short: "memory near its limit over time" },
     "CLOUD-EVICTIONS": { name: "Were keys deleted for lack of memory over the last days?", meaning: "In the history window, Redis deleted keys to make room.", short: "keys deleted over time" },
-    "CPU-MAIN": { name: "Is the main Redis thread busy?", meaning: "Redis runs commands on one thread, and it is close to full. When it is full, every request waits.", short: "the main thread is busy" },
+    "CPU-MAIN": { name: "Is the CPU that runs commands busy?", meaning: "The CPU that runs commands is close to full. When it is full, every request has to wait its turn.", short: "the command CPU is busy" },
     "THROUGHPUT": { name: "How much traffic is Redis handling?", meaning: "Traffic is close to the most this plan or setup allows.", short: "traffic near its limit" },
     "CLOUD-CPU": { name: "Was the CPU busy over the last days?", meaning: "In the history window, the CPU was close to full at times.", short: "CPU busy over time" },
     "CLOUD-THROUGHPUT": { name: "How much traffic was handled over the last days?", meaning: "In the history window, peak traffic came close to the most this setup can handle.", short: "traffic near its limit over time" },
@@ -86,5 +86,12 @@ export function plainText(text) {
         .replace(/\b(\d{5,})\b/g, (m) => Number(m).toLocaleString("en-US"));
     for (const [re, to] of GLOSSARY) out = out.replace(re, to);
     return out;
+}
+
+/** A caveat can point at another check by its ID ("Read it with CACHE-HIT-RATE"): name that check in words instead, then apply the plain wording. */
+export function plainCaveat(text) {
+    let out = String(text ?? "");
+    for (const [id, p] of Object.entries(PLAIN)) out = out.replace(new RegExp(`(?<![-\\w])${id}(?![-\\w])`, "g"), `the “${p.name}” check`);
+    return plainText(out);
 }
 export const plainNumbers = plainText;

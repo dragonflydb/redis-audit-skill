@@ -91,9 +91,42 @@ describe("the checks table", () => {
   });
   it("shows a cluster's repeated passed check once, and does not name other engines in a title", () => {
     const { markdown } = buildReport(snapOf([mk("CPU-MAIN", "ok", undefined, "main thread at 10% of a core (node-0 shown; ok on all 6 nodes)")]));
-    expect(markdown).toMatch(/Fine: main thread at 10% of a core \(all 6 nodes\)/);
+    // The number comes from one node, so the note must still say which: "all nodes passed" does not mean "all nodes measured the same".
+    expect(markdown).toMatch(/Fine: main thread at 10% of a core \(measured on node-0; all 6 nodes passed\)/);
+    expect(markdown).not.toMatch(/\(all 6 nodes\)/);
     expect(markdown).not.toMatch(/Dragonfly/);
-    expect(markdown).toMatch(/\| Is the main Redis thread busy\? \| Fine: .* \| CPU-MAIN \|/);
+    expect(markdown).toMatch(/\| Is the CPU that runs commands busy\? \| Fine: .* \| CPU-MAIN \|/);
+  });
+});
+
+describe("review fixes", () => {
+  const fire = (rule, node, caveat) => ({ rule, status: "firing", severity: "warn", confidence: "confirmed_now", summary: `${rule} summary`, evidence: {}, node, ...(caveat ? { caveat } : {}) });
+
+  it("keeps the caveats of every grouped node, each once, whichever node supplies the summary", () => {
+    const md = buildReport(snap([fire("TTL-COVERAGE", "node-0", undefined), fire("TTL-COVERAGE", "node-1", "This instance has been up only 90s: it may be a fresh start"), fire("TTL-COVERAGE", "node-2", "This instance has been up only 90s: it may be a fresh start")])).markdown;
+    expect(md).toMatch(/Keep in mind: This instance has been up only 90s: it may be a fresh start\./);
+    expect(md.match(/up only 90s/g)).toHaveLength(1);
+  });
+  it("keeps a repeated caveat once even when the nodes differ only in a number, and names other checks in words", () => {
+    const a = "Sessions are often meant to persist; confirm against the code. This instance has been up only 239s: it may be a fresh start. Read it with CACHE-HIT-RATE";
+    const b = "Sessions are often meant to persist; confirm against the code. This instance has been up only 240s: it may be a fresh start. Read it with CACHE-HIT-RATE";
+    const md = buildReport(snap([fire("TTL-COVERAGE", "node-0", a), fire("TTL-COVERAGE", "node-1", b)])).markdown;
+    expect(md.match(/Sessions are often meant to persist/g)).toHaveLength(1);
+    expect(md.match(/has been up only/g)).toHaveLength(1);
+    expect(md).toMatch(/Read it with the “Are reads finding what they ask for\?” check/);
+    expect(md).not.toMatch(/Read it with CACHE-HIT-RATE/);
+  });
+  it("includes a rule's own caveat in plain words, not only the restart warning", () => {
+    const md = buildReport(snap([fire("PERSIST-CFG", undefined, "changing appendfsync trades durability for speed")])).markdown;
+    expect(md).toMatch(/Keep in mind: changing appendfsync trades durability for speed\./);
+  });
+  it("wording stays true across each rule's whole firing range, and for both engines", () => {
+    expect(PLAIN["CACHE-HIT-RATE"].meaning).not.toMatch(/most reads find nothing/i);
+    expect(PLAIN["CACHE-HIT-RATE"].meaning).toMatch(/target/);
+    expect(PLAIN.OVERSIZED.meaning).not.toMatch(/CPU both stayed low|CPU stayed low/);
+    expect(PLAIN.OVERSIZED.meaning).toMatch(/Check the busiest CPU/);
+    expect(PLAIN["CPU-MAIN"].meaning).not.toMatch(/one thread/i);
+    expect(PLAIN["CPU-MAIN"].name).not.toMatch(/Redis thread/);
   });
 });
 
