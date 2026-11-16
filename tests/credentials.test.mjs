@@ -2,9 +2,9 @@ import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "./test-expect.mjs";
-import { resolveTarget } from "../skills/kv-audit/credentials.mjs";
-import { parseRedisUrl } from "../skills/kv-audit/credentials.mjs";
-const dir = mkdtempSync(join(tmpdir(), "kv-audit-cred-"));
+import { resolveTarget } from "../skills/redis-audit/credentials.mjs";
+import { parseRedisUrl } from "../skills/redis-audit/credentials.mjs";
+const dir = mkdtempSync(join(tmpdir(), "redis-audit-cred-"));
 const deps = (over = {}) => ({
     env: {},
     runCommand: () => "",
@@ -65,7 +65,7 @@ describe("resolveTarget", () => {
         const r = resolveTarget({}, deps({ env: { REDIS_URL: "redis://:ambient@a.example.com" } }));
         expect(r).toMatchObject({ host: "a.example.com", password: "ambient", source: "env:REDIS_URL" });
     });
-    it("refuses a password on the command line, and points at kv-audit login", () => {
+    it("refuses a password on the command line, and points at redis-audit login", () => {
         try {
             resolveTarget({ url: "redis://:argvpw@x.example.com" }, deps());
             expect.unreachable();
@@ -73,7 +73,7 @@ describe("resolveTarget", () => {
         catch (e) {
             expect(e.code).toBe("SECRET_IN_ARGV");
             expect(e.message).not.toContain("argvpw");
-            expect(e.help.join(" ")).toMatch(/kv-audit login/);
+            expect(e.help.join(" ")).toMatch(/redis-audit login/);
         }
     });
     it("accepts a URL without a password on the command line", () => {

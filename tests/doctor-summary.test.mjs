@@ -1,5 +1,5 @@
 import { describe, expect, it } from "./test-expect.mjs";
-import { groupByRule } from "../skills/kv-audit/doctor.mjs";
+import { groupByRule } from "../skills/redis-audit/doctor.mjs";
 
 describe("a cluster report groups the same finding across nodes", () => {
   const f = (rule, node, summary, severity = "warn") => ({ rule, node, severity, confidence: "confirmed_now", summary });

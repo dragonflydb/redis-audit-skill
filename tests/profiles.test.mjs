@@ -2,9 +2,9 @@ import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "./test-expect.mjs";
-import { buildUrl, listProfiles, removeProfile, upsertProfile } from "../skills/kv-audit/profiles.mjs";
-import { parseRedisUrl } from "../skills/kv-audit/credentials.mjs";
-const file = () => join(mkdtempSync(join(tmpdir(), "kv-audit-prof-")), "sub", "credentials");
+import { buildUrl, listProfiles, removeProfile, upsertProfile } from "../skills/redis-audit/profiles.mjs";
+import { parseRedisUrl } from "../skills/redis-audit/credentials.mjs";
+const file = () => join(mkdtempSync(join(tmpdir(), "redis-audit-prof-")), "sub", "credentials");
 describe("profiles", () => {
     it("creates the file 0600, round-trips an awkward password through the resolver's parser", () => {
         const p = file();

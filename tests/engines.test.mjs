@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import net from "node:net";
 import { describe, expect, it } from "./test-expect.mjs";
-import { RespClient } from "../skills/kv-audit/resp.mjs";
-import { windowP } from "../skills/kv-audit/catalog.mjs";
-import { evaluate } from "../skills/kv-audit/engine.mjs";
-import { buildSnapshot } from "../skills/kv-audit/build.mjs";
-import { mapInfo } from "../skills/kv-audit/map-allowlist.mjs";
-import { parseInfo } from "../skills/kv-audit/parse-info.mjs";
+import { RespClient } from "../skills/redis-audit/resp.mjs";
+import { windowP } from "../skills/redis-audit/catalog.mjs";
+import { evaluate } from "../skills/redis-audit/engine.mjs";
+import { buildSnapshot } from "../skills/redis-audit/build.mjs";
+import { mapInfo } from "../skills/redis-audit/map-allowlist.mjs";
+import { parseInfo } from "../skills/redis-audit/parse-info.mjs";
 import { fixture } from "./test-fixtures.mjs";
 // Two real `INFO ALL` reads, 10 s apart, taken while load/spike.sh was running against each engine (2026-11-09):
 // Redis 7.4.12 and Dragonfly df-v2.1 with 8 threads.
@@ -74,7 +74,7 @@ describe("Redis-only mechanisms are not judged on Dragonfly", () => {
     });
 });
 describe("slow log", () => {
-    it("subtracts kv-audit's own slow reads (a busy server makes INFO/DBSIZE slow) instead of blaming the workload", () => {
+    it("subtracts redis-audit's own slow reads (a busy server makes INFO/DBSIZE slow) instead of blaming the workload", () => {
         const snap = snapshotOf("dragonfly", { extras0: { slowlog_len: 17, slowlog_slower_than_usec: 10_000, slowlog_max_len: 20 }, extras1: { slowlog_len: 21 } });
         const cw = snap.nodes[0].derived.command_window;
         cw.info = { calls: 1, usec_per_call: 3_400_000 };
@@ -83,9 +83,9 @@ describe("slow log", () => {
         cw.config = { calls: 1, usec_per_call: 650_000 };
         const f = finding(snap, "LAT-SLOWLOG");
         expect(f.status).toBe("ok");
-        expect(f.summary).toMatch(/all explained by kv-audit's own reads/);
+        expect(f.summary).toMatch(/all explained by redis-audit's own reads/);
     });
-    it("still fires for slow commands that are not kv-audit's", () => {
+    it("still fires for slow commands that are not redis-audit's", () => {
         const snap = snapshotOf("redis", { extras0: { slowlog_len: 3, slowlog_slower_than_usec: 10_000, slowlog_max_len: 128 }, extras1: { slowlog_len: 9 } });
         snap.nodes[0].derived.command_window.info = { calls: 1, usec_per_call: 25_000 };
         const f = finding(snap, "LAT-SLOWLOG");
@@ -231,7 +231,7 @@ describe("throughput and mean server time are judged for self-hosted servers too
         snap.nodes[0].derived.cpu_all_threads_pct = 95;
         expect(finding(snap, "THROUGHPUT").summary).toMatch(/the command threads are saturated/);
     });
-    it("a slow mean fires, and kv-audit's own reads never count", () => {
+    it("a slow mean fires, and redis-audit's own reads never count", () => {
         const snap = snapshotOf("redis");
         const cw = snap.nodes[0].derived.command_window;
         for (const k of Object.keys(cw))

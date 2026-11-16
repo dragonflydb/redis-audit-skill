@@ -1,6 +1,6 @@
 import { describe, expect, it } from "./test-expect.mjs";
-import { evaluate } from "../skills/kv-audit/engine.mjs";
-import { checkCommand } from "../skills/kv-audit/allowlist.mjs";
+import { evaluate } from "../skills/redis-audit/engine.mjs";
+import { checkCommand } from "../skills/redis-audit/allowlist.mjs";
 import { MB, scenario } from "./test-helpers.mjs";
 
 const run = (s, { config, broker, host } = {}) => {

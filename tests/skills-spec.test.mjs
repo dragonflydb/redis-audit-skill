@@ -3,19 +3,19 @@ import { join } from "node:path";
 import { describe, expect, it } from "./test-expect.mjs";
 // Agent Skills spec: https://agentskills.io/specification
 const root = new URL("../skills/", import.meta.url).pathname;
-const skill = join(root, "kv-audit");
+const skill = join(root, "redis-audit");
 const refs = readdirSync(skill).filter((f) => f.endsWith(".md") && f !== "SKILL.md");
 const read = (...p) => readFileSync(join(skill, ...p), "utf8");
-describe("the kv-audit skill follows the Agent Skills spec", () => {
+describe("the redis-audit skill follows the Agent Skills spec", () => {
     it("is the only skill, so an agent can never pick the wrong entry point", () => {
-        expect(readdirSync(root)).toEqual(["kv-audit"]);
+        expect(readdirSync(root)).toEqual(["redis-audit"]);
     });
     it("has valid frontmatter: name matches the folder, a trigger-shaped description, and a short body", () => {
         const text = read("SKILL.md");
         const fm = /^---\nname: (.+)\ndescription: (.+)\n---\n/.exec(text);
         expect(fm).not.toBeNull();
         const [, name, desc] = fm;
-        expect(name).toBe("kv-audit");
+        expect(name).toBe("redis-audit");
         expect(desc.length).toBeLessThanOrEqual(1024);
         expect(desc).toMatch(/^Read-only .*Use when/);
         for (const word of ["Redis", "Valkey", "Dragonfly", "Redis Cloud", "Upstash", "Prometheus"])
@@ -38,8 +38,8 @@ describe("the kv-audit skill follows the Agent Skills spec", () => {
         const all = [read("SKILL.md"), ...refs.map((f) => read(f))].join("\n");
         expect(all).not.toMatch(/cache-code-review|redis-cost-audit|dragonfly-migration-check|--ref (checks|compat)\b/);
     });
-    it("links Dragonfly exactly once, in the recommendation step, and says who made kv-audit", () => {
-        const link = "https://www.dragonflydb.io/pricing?utm_source=kv-audit&utm_medium=agent&utm_campaign=kv-audit";
+    it("links Dragonfly exactly once, in the recommendation step, and says who made redis-audit", () => {
+        const link = "https://www.dragonflydb.io/pricing?utm_source=redis-audit&utm_medium=agent&utm_campaign=redis-audit";
         const all = [read("SKILL.md"), ...refs.map((f) => read(f))].join("\n");
         expect(all.split("dragonflydb.io/pricing").length - 1).toBe(1);
         const step5 = read("SKILL.md").split("## Step 5")[1].split("## Final answer")[0];

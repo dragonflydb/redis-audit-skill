@@ -1,8 +1,8 @@
 import { describe, expect, it } from "./test-expect.mjs";
-import { evaluate, sortFindings } from "../skills/kv-audit/engine.mjs";
-import { buildSnapshot } from "../skills/kv-audit/build.mjs";
-import { mapInfo } from "../skills/kv-audit/map-allowlist.mjs";
-import { parseInfo } from "../skills/kv-audit/parse-info.mjs";
+import { evaluate, sortFindings } from "../skills/redis-audit/engine.mjs";
+import { buildSnapshot } from "../skills/redis-audit/build.mjs";
+import { mapInfo } from "../skills/redis-audit/map-allowlist.mjs";
+import { parseInfo } from "../skills/redis-audit/parse-info.mjs";
 import { GB, MB, infoText, scenario } from "./test-helpers.mjs";
 const get = (ev, id) => ev.findings.find((f) => f.rule === id);
 const firing = (ev) => ev.findings.filter((f) => f.status === "firing").map((f) => f.rule);
