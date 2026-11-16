@@ -1,4 +1,4 @@
-# Key-Value Audit
+# Redis Audit
 
 A coding-agent skill (`redis-audit`) that audits how your project uses **Redis, Valkey, and Dragonfly** for caching, queues, sessions, streams, or persistent data. It reviews your code first and shows you the findings, then asks whether to check the running instance, and reads it without changing anything. It can collect from self-hosted instances, Redis Cloud, Upstash, and instances scraped by Prometheus.
 
