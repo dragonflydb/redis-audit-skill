@@ -7,7 +7,7 @@ import { instructionsCommand } from "./instructions.mjs";
 import { reportCommand } from "./report.mjs";
 import { VERSION } from "./version.mjs";
 const DESCRIPTION = "Read-only audit for Redis, Valkey, and Dragonfly datastores. Writes a sanitized snapshot; never changes your data.";
-const TOP_LEVEL_HELP = `Key-Value Audit (redis-audit) — ${DESCRIPTION}
+const TOP_LEVEL_HELP = `Redis Audit (redis-audit) — ${DESCRIPTION}
 
 usage: redis-audit <command> [flags]
 

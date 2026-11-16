@@ -99,7 +99,7 @@ export const ACCESS = {
     },
 };
 const REQUEST = `Hi, I'd like a read-only health check of our <Redis, Valkey, or Dragonfly> instance <name>.
-It uses Key-Value Audit. It only reads metrics (INFO, Prometheus metrics), never keys or values, and changes nothing.
+It uses Redis Audit. It only reads metrics (INFO, Prometheus metrics), never keys or values, and changes nothing.
 Easiest for you, either:
   1. Run the skill folder I provide (it needs Node 22+): \`node <skill-folder>/redis-audit.mjs doctor <connection flags>\`, and send me the redis-audit-snapshot-*.json it writes (no hosts, keys or passwords in it), or
   2. Give me read-only access: a read-only Redis user from \`redis-audit doctor acl --provider <self|dragonfly|redis-cloud>\`, or a read-only token for your Prometheus query API.
