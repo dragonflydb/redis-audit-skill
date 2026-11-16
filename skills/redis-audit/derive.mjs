@@ -1,4 +1,4 @@
-/** Commands kv-audit itself sends (or an admin tool would): never counted as the application's traffic or errors. Redis 7 names subcommands config|get. */
+/** Commands redis-audit itself sends (or an admin tool would): never counted as the application's traffic or errors. Redis 7 names subcommands config|get. */
 export const AUDIT_OWN_COMMANDS = new Set(["config", "info", "slowlog", "latency", "dbsize", "cluster", "ping", "role", "auth", "hello", "client", "command", "sentinel", "memory"]);
 const d = (a, b) => (a === undefined || b === undefined ? undefined : b - a);
 /** Lifetime counters only ever grow. If one shrank, or uptime did, the server restarted, failed over or had its stats reset. */

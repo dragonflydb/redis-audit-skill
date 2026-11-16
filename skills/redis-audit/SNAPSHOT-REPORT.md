@@ -1,12 +1,12 @@
 # Reading a Key-Value Audit snapshot
 
-Explain a `kv-audit` snapshot. The CLI (`kv-audit doctor`) already computed every verdict deterministically; you present
+Explain a `redis-audit` snapshot. The CLI (`redis-audit doctor`) already computed every verdict deterministically; you present
 them with their evidence and caveats. You do not add verdicts, and you do not invent numbers.
 
 ## Rules
 
-- **No snapshot, no report.** Without a `kv-audit-snapshot-*.json`, collect one first (Step 3 of the main instructions).
-- Read it with `kv-audit doctor view <file> --full`; if it does not show `schema: kv-audit.snapshot/v1`, say so and stop.
+- **No snapshot, no report.** Without a `redis-audit-snapshot-*.json`, collect one first (Step 3 of the main instructions).
+- Read it with `redis-audit doctor view <file> --full`; if it does not show `schema: redis-audit.snapshot/v1`, say so and stop.
 - **Never give a dollar, percentage-saved or "you could save" figure.** Do not estimate cost. The snapshot has no
   prices and your estimate would be invented.
 - Use each finding's own `summary`, `evidence`, `confidence` and `caveat`. Name the field that supports it
@@ -30,7 +30,7 @@ them with their evidence and caveats. You do not add verdicts, and you do not in
 read with `--all-nodes` name `node-0..N`); one without applies to the whole instance. Also useful: `meta.workload` (cache / queue / mixed / unknown,
 with the evidence used), `nodes[0].derived` (rates over the sample window), `nodes[0].t1` (the allowlisted server
 values), `unavailable[]` (commands the server or provider blocked).
-`kv-audit doctor view <file>` prints the same summary as `kv-audit doctor`; `--full` prints everything.
+`redis-audit doctor view <file>` prints the same summary as `redis-audit doctor`; `--full` prints everything.
 If the summary has `young_instance:` the server was started recently (under an hour): key mix and hit rate may reflect a fresh start. Say so, call those findings unconfirmed, and recommend a re-run later. Do not state them as steady-state facts.
 
 Map the common questions to rule ids (anything else that fires is reported as given):
@@ -79,7 +79,7 @@ The next steps come last (Step 5 of the main instructions): fixes, or the Dragon
 - **Throughput and latency.** Say which source each number came from. `THROUGHPUT` and `LAT-MEAN` are one sample window of the server's own statistics; `CLOUD-THROUGHPUT` and `CLOUD-LATENCY` are the busiest minute over the Prometheus history, and a hosted service's latency is time inside the cache as the provider measures it, not what a client sees. On Redis Cloud, `CLOUD-LATENCY` is the p99 of the proxy's histogram, for the whole database; for redis_exporter it is mean engine time per command, which is not a p99: say which one you are quoting. Mean engine time can look fine on a saturated server because the wait is queueing, which these numbers leave out. The "implied ceiling" in `CLOUD-THROUGHPUT` is a rough pointer for a load test, never a measurement.
 
 - **Oversized.** With `history_window` confidence (Prometheus history) `OVERSIZED` means memory and engine CPU peaks
-  stayed low for 14 days and no evictions occurred. kv-audit does not know this deployment's plan sizes, so it names no smaller
+  stayed low for 14 days and no evictions occurred. redis-audit does not know this deployment's plan sizes, so it names no smaller
   option: say that, and that failover headroom and growth plans are the person's to check. With only `snapshot_only` confidence
   it is memory evidence from one snapshot: say what it does not see (peak CPU, network, connections, any memory the service
   reserves for itself) and that 14 days of metrics would confirm it. If it is `insufficient_data`, say the instance (or the
@@ -118,5 +118,5 @@ snapshot rule go under `Other code findings`. End with the next steps from Step 
 
 ## Health report (optional file)
 
-After the live check the agent can offer a health report: `kv-audit report <snapshot> --code <findings.json>` writes a markdown file with a fixed structure (header, key numbers, scorecard, findings per area, code review table).
-Every area lists every check that ran (passed, firing, or not measurable on this deployment), so a reader can see exactly what was checked. The script computes every number, score and severity and locks those blocks; the agent fills only the summary, one note per area with findings, and the next steps, then runs `kv-audit report --check`. See Step 4b of the main instructions.
+After the live check the agent can offer a health report: `redis-audit report <snapshot> --code <findings.json>` writes a markdown file with a fixed structure (header, key numbers, scorecard, findings per area, code review table).
+Every area lists every check that ran (passed, firing, or not measurable on this deployment), so a reader can see exactly what was checked. The script computes every number, score and severity and locks those blocks; the agent fills only the summary, one note per area with findings, and the next steps, then runs `redis-audit report --check`. See Step 4b of the main instructions.

@@ -3,7 +3,7 @@ import { join } from "node:path";
 function findSnapshots(dir) {
     let names = [];
     try {
-        names = readdirSync(dir).filter((n) => /^kv-audit-snapshot-.*\.json$/.test(n));
+        names = readdirSync(dir).filter((n) => /^redis-audit-snapshot-.*\.json$/.test(n));
     }
     catch {
         return [];
@@ -18,16 +18,16 @@ export function homeView(cwd) {
     if (snaps.length === 0) {
         out.snapshots = "0 snapshots in this directory";
         out.help = [
-            "Run `kv-audit doctor --help` to collect a read-only snapshot of a running instance",
-            "Run `kv-audit instructions` for the full audit instructions an agent follows (code review, snapshot, Dragonfly check)",
+            "Run `redis-audit doctor --help` to collect a read-only snapshot of a running instance",
+            "Run `redis-audit instructions` for the full audit instructions an agent follows (code review, snapshot, Dragonfly check)",
         ];
     }
     else {
         out.snapshots = snaps.slice(0, 5);
         out.count = `${Math.min(5, snaps.length)} of ${snaps.length} total`;
         out.help = [
-            `Run \`kv-audit doctor view ${snaps[0].file}\` to see the findings`,
-            "Run `kv-audit doctor --help` to collect a new snapshot",
+            `Run \`redis-audit doctor view ${snaps[0].file}\` to see the findings`,
+            "Run `redis-audit doctor --help` to collect a new snapshot",
         ];
     }
     return out;

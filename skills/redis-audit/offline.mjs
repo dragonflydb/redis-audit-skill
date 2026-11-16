@@ -1,7 +1,7 @@
 import { mapInfo } from "./map-allowlist.mjs";
 import { parseInfo } from "./parse-info.mjs";
 import { CollectError } from "./live.mjs";
-/** Sections are delimited by `### NAME` lines written by `kv-audit doctor script`. A bare INFO dump has none. */
+/** Sections are delimited by `### NAME` lines written by `redis-audit doctor script`. A bare INFO dump has none. */
 function split(text) {
     const out = new Map();
     let name = "";
@@ -39,7 +39,7 @@ export function collectOffline(text) {
     if (!t0text && !t1text) {
         if (!looksLikeInfo(text)) {
             throw new CollectError("that file does not look like INFO output", "NOT_REDIS", [
-                "create it with `kv-audit doctor script`, or `redis-cli INFO ALL > info.txt`",
+                "create it with `redis-audit doctor script`, or `redis-cli INFO ALL > info.txt`",
             ]);
         }
         t1text = text; // single dump: no window
@@ -52,7 +52,7 @@ export function collectOffline(text) {
     const window = singleSample ? 0 : Number(/\d+/.exec(sections.get("WINDOW") ?? "")?.[0] ?? 0);
     if (!singleSample && window <= 0) {
         throw new CollectError("the file has two INFO reads but no usable WINDOW seconds", "BAD_FILE", [
-            "re-create it with `kv-audit doctor script`",
+            "re-create it with `redis-audit doctor script`",
         ]);
     }
     const extras = (t) => {
@@ -74,15 +74,15 @@ export function collectOffline(text) {
     return { t0: s0, t1: s1, window_s: window, extras0: extras("t0"), extras1: extras("t1"), probes };
 }
 export const COLLECT_SCRIPT = `#!/bin/sh
-# kv-audit offline collection script. READ-ONLY: it runs INFO, SLOWLOG LEN, DBSIZE and CLUSTER INFO only.
-# Run it where you can reach your Redis, save the output, then: kv-audit doctor --from-file <output>
+# redis-audit offline collection script. READ-ONLY: it runs INFO, SLOWLOG LEN, DBSIZE and CLUSTER INFO only.
+# Run it where you can reach your Redis, save the output, then: redis-audit doctor --from-file <output>
 #
 # Authentication: export REDISCLI_AUTH yourself. Do not put the password in this file.
-# Connection:     export KV_AUDIT_CLI_ARGS="-h <host> -p <port> --tls"   (add --user <name> for ACL users)
-# Optional:       KV_AUDIT_CLI=redis6-cli   KV_AUDIT_SAMPLE=60   (seconds between the two reads)
-CLI="\${KV_AUDIT_CLI:-redis-cli}"
-ARGS="\${KV_AUDIT_CLI_ARGS:-}"
-WIN="\${KV_AUDIT_SAMPLE:-60}"
+# Connection:     export REDIS_AUDIT_CLI_ARGS="-h <host> -p <port> --tls"   (add --user <name> for ACL users)
+# Optional:       REDIS_AUDIT_CLI=redis6-cli   REDIS_AUDIT_SAMPLE=60   (seconds between the two reads)
+CLI="\${REDIS_AUDIT_CLI:-redis-cli}"
+ARGS="\${REDIS_AUDIT_CLI_ARGS:-}"
+WIN="\${REDIS_AUDIT_SAMPLE:-60}"
 run() { $CLI $ARGS --no-auth-warning "$@" 2>&1; }
 
 echo "### INFO t0";         run INFO ALL

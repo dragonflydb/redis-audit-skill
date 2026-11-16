@@ -62,7 +62,7 @@ export function cloudOversized(c) {
         confidence: "history_window",
         summary: `peaks over ${days(cloud)} days are low (memory ${pct(mem, 0)}%, ${cpu.kind} CPU ${pct(cpu.value, 0)}%) with no evictions: the instance may be larger than it needs to be`,
         evidence,
-        caveat: "kv-audit does not know this deployment's plan sizes, so it names no smaller option: check the next size down yourself, along with failover headroom and growth plans, and benchmark before resizing. kv-audit gives no cost figure",
+        caveat: "redis-audit does not know this deployment's plan sizes, so it names no smaller option: check the next size down yourself, along with failover headroom and growth plans, and benchmark before resizing. redis-audit gives no cost figure",
     };
 }
 const R = (id, title, basis, sources, evaluate, providers, applies) => ({ id, scope: "cloud", title, basis, sources, evaluate, providers, applies });
@@ -119,7 +119,7 @@ export const CLOUD_RULES = [
             return cloud.replicas_per_shard === 0 ? okH("no replicas") : idk("no ReplicationLag returned");
         const p = Math.max(...lags);
         return p > c.t.replication_lag_s
-            ? { status: "firing", severity: "warn", confidence: "history_window", summary: `replication lag reached ${pct(p, 2)} s`, evidence: { max_lag_s: pct(p, 3) }, caveat: "No vendor publishes a threshold; this limit is kv-audit's default and configurable. Unit read as seconds" }
+            ? { status: "firing", severity: "warn", confidence: "history_window", summary: `replication lag reached ${pct(p, 2)} s`, evidence: { max_lag_s: pct(p, 3) }, caveat: "No vendor publishes a threshold; this limit is redis-audit's default and configurable. Unit read as seconds" }
             : okH(`replication lag peaked at ${pct(p, 3)} s`, { max_lag_s: pct(p, 3) });
     }),
     R("CLOUD-CONN", "Connections against the documented limit", "sourced", [SRC.promAlerts], (c) => {
@@ -141,7 +141,7 @@ export const CLOUD_RULES = [
         if (p === undefined)
             return idk("no connection metric returned");
         if (!cloud.max_clients)
-            return idk("this node type's connection limit is not in kv-audit's verified table", { evidence: { peak_connections: Math.round(p) } });
+            return idk("this node type's connection limit is not in redis-audit's verified table", { evidence: { peak_connections: Math.round(p) } });
         const used = (p / cloud.max_clients) * 100;
         const evidence = { peak_connections: Math.round(p), limit: cloud.max_clients, peak_pct: pct(used), history_days: cloud.history_days };
         return used > c.t.conn_near_max_pct
@@ -209,7 +209,7 @@ export const CLOUD_RULES = [
             engine_us_per_call_peak: engine === undefined ? undefined : Math.round(engine),
             engine_us_per_call_avg: peak(cloud, "CmdUsPerCall", "avg") === undefined ? undefined : pct(peak(cloud, "CmdUsPerCall", "avg"), 1),
             objective_us: Math.round(objectiveUs),
-            objective_source: c.t.slo_ms !== undefined ? "--slo-ms" : "kv-audit's default (slow_on_command_usec)",
+            objective_source: c.t.slo_ms !== undefined ? "--slo-ms" : "redis-audit's default (slow_on_command_usec)",
         };
         const kind = worstRequest !== undefined ? "request latency" : "engine time per command";
         const caveat = worstRequest !== undefined

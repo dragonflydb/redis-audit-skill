@@ -9,7 +9,7 @@ const isMaxClients = (message) => /max number of clients reached/i.test(message)
 function maxClientsError() {
     return new CollectError("the server is at its connection limit (maxclients) and refused this connection", "MAX_CLIENTS", [
         "this is itself a finding: every connection slot is in use, so the instance is out of connections",
-        "close or free one connection (or raise maxclients briefly), then run `kv-audit doctor` again",
+        "close or free one connection (or raise maxclients briefly), then run `redis-audit doctor` again",
     ]);
 }
 export class CollectError extends Error {
@@ -86,7 +86,7 @@ export async function openClient(opts) {
                 : code === "UNREACHABLE"
                     ? [
                         "check that the server is running and the host and port are right",
-                        "inside a private network: run kv-audit on a host that can reach it, or use `kv-audit doctor script` there and parse the output with --from-file",
+                        "inside a private network: run redis-audit on a host that can reach it, or use `redis-audit doctor script` there and parse the output with --from-file",
                     ]
                     : [];
         throw new CollectError(message, code, help);
@@ -120,8 +120,8 @@ export async function openClient(opts) {
                 throw maxClientsError();
             if (classifyError(ping.message) === "auth_required") {
                 throw new CollectError("the server requires authentication", "AUTH_REQUIRED", [
-                    "REDIS_URL=redis://:<password>@host:6379 kv-audit doctor",
-                    "kv-audit doctor --profile <name>",
+                    "REDIS_URL=redis://:<password>@host:6379 redis-audit doctor",
+                    "redis-audit doctor --profile <name>",
                 ]);
             }
             throw new CollectError("server did not answer PING", "NOT_REDIS");
@@ -177,7 +177,7 @@ export async function collectLive(opts) {
             const at = (sent + Date.now()) / 2;
             if (infoReply instanceof RedisError || typeof infoReply !== "string") {
                 throw new CollectError("INFO is not available for this user", "INFO_DENIED", [
-                    "run `kv-audit doctor acl --provider <self|dragonfly|redis-cloud>` to print a minimal read-only ACL",
+                    "run `redis-audit doctor acl --provider <self|dragonfly|redis-cloud>` to print a minimal read-only ACL",
                 ]);
             }
             const sample = mapInfo(parseInfo(infoReply));
@@ -288,7 +288,7 @@ export async function collectLive(opts) {
         const reason = e.code === "TIMEOUT" ? "TIMEOUT" : "CONNECTION_LOST";
         if (firstReadDone) {
             // The first read worked, so this is not a TLS or auth problem: the server went away or dropped an idle connection mid-sample.
-            throw new CollectError(reason === "TIMEOUT" ? "the server stopped answering during the sample" : "the server closed the connection during the sample", reason, ["the server may have restarted, failed over, or closed an idle connection: run `kv-audit doctor` again", "if it repeats with a long window, try a shorter one (--sample 30)"]);
+            throw new CollectError(reason === "TIMEOUT" ? "the server stopped answering during the sample" : "the server closed the connection during the sample", reason, ["the server may have restarted, failed over, or closed an idle connection: run `redis-audit doctor` again", "if it repeats with a long window, try a shorter one (--sample 30)"]);
         }
         // The socket died right after connecting (for example a plain-text client talking to a TLS port).
         throw new CollectError(reason === "TIMEOUT" ? "the server stopped answering" : "the connection was closed by the server", reason, target.tls ? [] : ["the server may require TLS: try a rediss:// URL"]);

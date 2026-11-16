@@ -57,7 +57,7 @@ export async function collectPrometheus(opts) {
     if (opts.basicFile || opts.basic)
         headers.authorization = `Basic ${Buffer.from(opts.basic ?? readSecret(opts.basicFile, "user:password")).toString("base64")}`;
     else
-        token = opts.token ?? (opts.tokenFile ? readSecret(opts.tokenFile, "the token") : (env.KV_AUDIT_PROMETHEUS_TOKEN ?? ""));
+        token = opts.token ?? (opts.tokenFile ? readSecret(opts.tokenFile, "the token") : (env.REDIS_AUDIT_PROMETHEUS_TOKEN ?? ""));
     if (opts.tenant)
         headers["x-scope-orgid"] = opts.tenant;
     const call = async (path, params) => {
@@ -73,7 +73,7 @@ export async function collectPrometheus(opts) {
                 throw e;
             if (e instanceof HttpError) {
                 if (e.status === 401 || e.status === 403)
-                    throw new CollectError("the metrics endpoint refused the credentials", "PROM_AUTH_FAILED", ["give a token with --prometheus-token-file (or KV_AUDIT_PROMETHEUS_TOKEN), or user:password with --prometheus-basic-file; add --prometheus-tenant <id> for multi-tenant Mimir"]);
+                    throw new CollectError("the metrics endpoint refused the credentials", "PROM_AUTH_FAILED", ["give a token with --prometheus-token-file (or REDIS_AUDIT_PROMETHEUS_TOKEN), or user:password with --prometheus-basic-file; add --prometheus-tenant <id> for multi-tenant Mimir"]);
                 if (e.status === 404)
                     throw new CollectError("no query API at that URL", "PROM_NOT_FOUND", ["the URL is the base that has /api/v1/query under it: Prometheus http://host:9090, Mimir https://host/prometheus, Grafana Cloud https://prometheus-prod-NN.grafana.net/api/prom"]);
                 if (e.status === 400 || e.status === 422)
@@ -111,9 +111,9 @@ export async function collectPrometheus(opts) {
         sel = cloud.sel;
     const instances = cloud ? cloud.shards.map((x) => x.id) : [...new Set(up.map((s) => s.metric.instance).filter((x) => !!x))].sort();
     if (instances.length === 0)
-        throw new CollectError("the matched series have no instance label", "PROM_NO_SERIES", ["kv-audit groups per instance; relabel the scrape so each target has one"]);
+        throw new CollectError("the matched series have no instance label", "PROM_NO_SERIES", ["redis-audit groups per instance; relabel the scrape so each target has one"]);
     if (!cloud && instances.length > 1 && sel === "") {
-        throw new CollectError(`${instances.length} cache instances match; kv-audit judges one cache (a cluster counts as one)`, "AMBIGUOUS", [
+        throw new CollectError(`${instances.length} cache instances match; redis-audit judges one cache (a cluster counts as one)`, "AMBIGUOUS", [
             `caches that report here: ${listing(withData).join("; ")}`,
             "pass --prometheus-selector with the job of the one cache, e.g. the first above",
         ]);
@@ -261,7 +261,7 @@ export async function collectPrometheus(opts) {
         nodes,
         notes,
     };
-    // Redis's own docs name the scrape job "redis-cloud", which is also kv-audit's provider hint: a name that generic identifies nothing
+    // Redis's own docs name the scrape job "redis-cloud", which is also redis-audit's provider hint: a name that generic identifies nothing
     const specificJobs = cloud ? jobs.filter((j) => !/^(redis[-_]?cloud|redis|prometheus)$/i.test(j)) : jobs;
     return { data, identifiers: [new URL(base).host, ...instances, ...specificJobs, ...(cloud ? [cloud.db, ...(cloud.dbName ? [cloud.dbName] : [])].filter((x) => x.length > 2) : [])] };
 }
@@ -340,7 +340,7 @@ async function redisCloudTarget(instant, sel) {
         throw new CollectError("the Redis Cloud endpoint has no redis_server_used_memory series for that selector", "PROM_NO_SERIES", ["check --prometheus-selector"]);
     const names = new Map((await instant(`db_config${braces(sel)}`)).map((x) => [x.metric.db ?? "", x.metric.db_name ?? ""]));
     if (byDb.size > 1) {
-        throw new CollectError(`${byDb.size} databases of this subscription match; kv-audit judges one`, "AMBIGUOUS", [
+        throw new CollectError(`${byDb.size} databases of this subscription match; redis-audit judges one`, "AMBIGUOUS", [
             `databases here: ${[...byDb.keys()].slice(0, 12).map((d) => `db="${d}"${names.get(d) ? ` (${names.get(d)})` : ""}`).join("; ")}`,
             "pick the one for this app and pass it as --prometheus-selector 'db=\"<id>\"'",
         ]);
@@ -355,7 +355,7 @@ async function redisCloudTarget(instant, sel) {
         shards.set(id, r === "master" ? "primary" : r === "slave" || r === "replica" ? "replica" : "unknown");
     }
     if (shards.size === 0)
-        throw new CollectError("the Redis Cloud series have no redis (shard) label", "PROM_NO_SERIES", ["kv-audit reads one node per shard; relabel the scrape so each shard keeps its redis label"]);
+        throw new CollectError("the Redis Cloud series have no redis (shard) label", "PROM_NO_SERIES", ["redis-audit reads one node per shard; relabel the scrape so each shard keeps its redis label"]);
     return {
         sel: db && !/\bdb\s*=/.test(sel) ? [sel, `db="${db}"`].filter(Boolean).join(",") : sel,
         db,

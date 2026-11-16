@@ -1,5 +1,5 @@
 /**
- * Defaults. Where a vendor publishes a number it is used as-is; otherwise the value is kv-audit's own
+ * Defaults. Where a vendor publishes a number it is used as-is; otherwise the value is redis-audit's own
  * choice, the rule is marked basis: "heuristic", and users can override with --thresholds <file.json>.
  */
 export const DEFAULT_THRESHOLDS = {

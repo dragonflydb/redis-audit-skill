@@ -32,11 +32,11 @@ export const DEPLOYMENTS = {
 };
 
 const HOW = {
-  info: "needs a live Redis login: add one with `kv-audit login` (the Prometheus alone has no INFO)",
+  info: "needs a live Redis login: add one with `redis-audit login` (the Prometheus alone has no INFO)",
   two: "needs a live Redis login: rates over a sample window come from INFO",
   broker: "needs a live Redis login (Celery queue sizes are read with LLEN/ZCARD/HLEN)",
-  cpu: "save the Prometheus that scrapes this Redis with `kv-audit login`",
-  history: "save a Prometheus with `kv-audit login`",
+  cpu: "save the Prometheus that scrapes this Redis with `redis-audit login`",
+  history: "save a Prometheus with `redis-audit login`",
   config: "run as a user that may CONFIG GET (hosted services refuse it)",
   slowlog: "the service blocks these commands: measure latency on the client side",
   host: "the provider runs the host: fork and swap are not visible, review the config files in the code",

@@ -7,7 +7,7 @@ export class RedisError extends Error {
         this.name = "RedisError";
     }
 }
-/** Map a server error string to what kv-audit should do next (plan: "Reply classification"). */
+/** Map a server error string to what redis-audit should do next (plan: "Reply classification"). */
 export function classifyError(message) {
     const m = message.toUpperCase();
     if (m.startsWith("NOAUTH") || m.includes("AUTHENTICATION REQUIRED"))

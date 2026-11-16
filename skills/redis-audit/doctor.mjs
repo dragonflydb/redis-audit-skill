@@ -21,15 +21,15 @@ export const DOCTOR_FLAGS = {
     cloud: { type: "string", desc: "prometheus: read 14 days of metrics from a Prometheus/Mimir that scrapes the cache (redis_exporter, Dragonfly or Redis Cloud Pro's endpoint), with your own credentials; no Redis password needed" },
     "prometheus-url": { type: "string", desc: "with --cloud prometheus: base URL of the query API (Prometheus, Mimir, Thanos, VictoriaMetrics, Grafana Cloud), without credentials; PROMETHEUS_URL is used when it is not given" },
     "prometheus-selector": { type: "string", desc: "label matchers that pick the one cache, e.g. job=\"redis-orders\" (required when several caches report to the same Prometheus)" },
-    "prometheus-token-file": { type: "string", desc: "file holding a bearer token for the query API (or set KV_AUDIT_PROMETHEUS_TOKEN)" },
+    "prometheus-token-file": { type: "string", desc: "file holding a bearer token for the query API (or set REDIS_AUDIT_PROMETHEUS_TOKEN)" },
     "prometheus-basic-file": { type: "string", desc: "file holding user:password for HTTP basic auth to the query API" },
-    "redis-cloud-prometheus": { type: "string", desc: "Redis Cloud Pro: the subscription's Prometheus endpoint (e.g. 10.0.0.12:8070, no password), read for shard CPU, which INFO does not give. Only reachable from the peered network. A profile saved with `kv-audit login` can carry it" },
+    "redis-cloud-prometheus": { type: "string", desc: "Redis Cloud Pro: the subscription's Prometheus endpoint (e.g. 10.0.0.12:8070, no password), read for shard CPU, which INFO does not give. Only reachable from the peered network. A profile saved with `redis-audit login` can carry it" },
     "prometheus-tenant": { type: "string", desc: "tenant id sent as X-Scope-OrgID (multi-tenant Mimir and Cortex)" },
     days: { type: "number", desc: "days of provider metrics to read (default 14, 1-60)" },
     live: { type: "boolean", desc: "with --cloud: also read the server itself (uses REDIS_URL or the other connection flags)" },
-    "from-file": { type: "string", desc: "parse output of `kv-audit doctor script` (or a bare INFO ALL dump) instead of connecting; no network access" },
+    "from-file": { type: "string", desc: "parse output of `redis-audit doctor script` (or a bare INFO ALL dump) instead of connecting; no network access" },
     url: { type: "string", desc: "redis:// or rediss:// URL without a password (passwords on the command line are refused; use --profile, --password-file or REDIS_URL)" },
-    profile: { type: "string", desc: "named section in ~/.config/kv-audit/credentials (must be chmod 600)" },
+    profile: { type: "string", desc: "named section in ~/.config/redis-audit/credentials (must be chmod 600)" },
     "password-file": { type: "string", desc: "file containing only the password" },
     "url-file": { type: "string", desc: "file containing only the URL" },
     "password-command": { type: "string", desc: "command that prints the password (e.g. a secrets manager)" },
@@ -41,41 +41,41 @@ export const DOCTOR_FLAGS = {
     "tls-key": { type: "string", desc: "client key (mTLS)" },
     "tls-servername": { type: "string", desc: "SNI/verification name; use when connecting through a port-forward" },
     "tls-insecure": { type: "boolean", desc: "skip certificate verification (recorded in the snapshot)" },
-    sentinel: { type: "string", desc: "Sentinel addresses host:port,host:port; kv-audit asks them for the current master (the Redis URL's password is for the data node)" },
+    sentinel: { type: "string", desc: "Sentinel addresses host:port,host:port; redis-audit asks them for the current master (the Redis URL's password is for the data node)" },
     "sentinel-master": { type: "string", desc: "master name as configured in Sentinel (required with --sentinel)" },
-    "sentinel-password-file": { type: "string", desc: "file containing the Sentinel password (or set KV_AUDIT_SENTINEL_PASSWORD)" },
+    "sentinel-password-file": { type: "string", desc: "file containing the Sentinel password (or set REDIS_AUDIT_SENTINEL_PASSWORD)" },
     "all-nodes": { type: "boolean", desc: "cluster mode: read every primary (found via CLUSTER SHARDS) and compare shards; addresses are never saved" },
     sample: { type: "number", desc: "seconds between the two reads (default 60, 1-300)" },
     timeout: { type: "number", desc: "per-command timeout in seconds (default 10)" },
     cores: { type: "number", desc: "CPU cores on the Redis host (the audit cannot see them): lets the Dragonfly check say whether cores sit idle" },
     "slo-ms": { type: "number", desc: "your p99 latency objective in ms; without it latency is only checked for O(N) commands" },
-    thresholds: { type: "string", desc: "JSON file overriding rule thresholds (see `kv-audit doctor rules`)" },
-    out: { type: "string", desc: "snapshot path (default ./kv-audit-snapshot-<UTC time>.json)" },
+    thresholds: { type: "string", desc: "JSON file overriding rule thresholds (see `redis-audit doctor rules`)" },
+    out: { type: "string", desc: "snapshot path (default ./redis-audit-snapshot-<UTC time>.json)" },
     json: { type: "boolean", desc: "print the snapshot JSON to stdout instead of the summary" },
 };
-const DOCTOR_HELP = `kv-audit doctor — collect a read-only snapshot of Redis, Valkey, or Dragonfly (self-hosted, managed, or scraped by your team's Prometheus).
+const DOCTOR_HELP = `redis-audit doctor — collect a read-only snapshot of Redis, Valkey, or Dragonfly (self-hosted, managed, or scraped by your team's Prometheus).
 
-Only read commands from a fixed allowlist are ever sent (see \`kv-audit doctor commands\`).
+Only read commands from a fixed allowlist are ever sent (see \`redis-audit doctor commands\`).
 Key names, values, hosts, passwords and client names are never written to the snapshot.
 
 usage:
-  kv-audit doctor [flags]                      collect a snapshot
-  kv-audit doctor view <file> [--full]         show a saved snapshot
-  kv-audit doctor access [--deployment <id>]  what access each deployment needs
-  kv-audit doctor --cloud prometheus --prometheus-url <url> --prometheus-selector 'job="redis"'   history from your Prometheus/Mimir (self-hosted, DevOps-managed, Redis Cloud Pro)
-  kv-audit doctor --from-file <file>           parse a file made on a host that can reach the datastore (no network from kv-audit)
-  kv-audit doctor script                       print the read-only shell script that makes that file
-  kv-audit doctor commands                     list every command doctor can send
-  kv-audit doctor rules                        list the checks, their thresholds and sources
-  kv-audit doctor acl --provider <self|dragonfly|redis-cloud> [--version x.y]
+  redis-audit doctor [flags]                      collect a snapshot
+  redis-audit doctor view <file> [--full]         show a saved snapshot
+  redis-audit doctor access [--deployment <id>]  what access each deployment needs
+  redis-audit doctor --cloud prometheus --prometheus-url <url> --prometheus-selector 'job="redis"'   history from your Prometheus/Mimir (self-hosted, DevOps-managed, Redis Cloud Pro)
+  redis-audit doctor --from-file <file>           parse a file made on a host that can reach the datastore (no network from redis-audit)
+  redis-audit doctor script                       print the read-only shell script that makes that file
+  redis-audit doctor commands                     list every command doctor can send
+  redis-audit doctor rules                        list the checks, their thresholds and sources
+  redis-audit doctor acl --provider <self|dragonfly|redis-cloud> [--version x.y]
 
 flags:
 ${flagHelp(DOCTOR_FLAGS)}
 
 examples:
-  REDIS_URL=rediss://cache.example.com:6379 kv-audit doctor
-  kv-audit doctor --profile audit --sample 120
-  kv-audit doctor acl --provider redis-cloud`;
+  REDIS_URL=rediss://cache.example.com:6379 redis-audit doctor
+  redis-audit doctor --profile audit --sample 120
+  redis-audit doctor acl --provider redis-cloud`;
 const round = (n, p = 2) => (n === undefined ? undefined : Math.round(n * 10 ** p) / 10 ** p);
 const PRIVACY_LINE = "kept: memory, ops, hit rate, evictions, cpu, clients, replication, keyspace counts, command stats. removed: host, port, password, user, ip addresses, run id, file paths, key names, values, client names";
 /** One row per rule and severity: on a cluster the same finding repeats once per node, so say how many nodes and show the first. */
@@ -226,63 +226,63 @@ export async function doctorCommand(args) {
 /** Every doctor subcommand declares its own flags, arguments and help, so all of them reject bad input the same way. */
 const SUBS = {
     view: {
-        summary: "show a saved snapshot (the same summary `kv-audit doctor` prints; --full for every field)",
-        usage: "kv-audit doctor view <file> [--full]",
+        summary: "show a saved snapshot (the same summary `redis-audit doctor` prints; --full for every field)",
+        usage: "redis-audit doctor view <file> [--full]",
         flags: { full: { type: "boolean", desc: "print every field of the snapshot" } },
         positionals: 1,
-        examples: ["kv-audit doctor view kv-audit-snapshot-20261109T085742Z.json", "kv-audit doctor view kv-audit-snapshot-20261109T085742Z.json --full"],
+        examples: ["redis-audit doctor view redis-audit-snapshot-20261109T085742Z.json", "redis-audit doctor view redis-audit-snapshot-20261109T085742Z.json --full"],
         run: (f, p) => viewSnapshot(p[0], !!f.full),
     },
     rules: {
         summary: "every check, whether its threshold is sourced or heuristic, and the default thresholds",
-        usage: "kv-audit doctor rules [--full]",
+        usage: "redis-audit doctor rules [--full]",
         flags: { full: { type: "boolean", desc: "also print each check's sources" } },
-        examples: ["kv-audit doctor rules", "kv-audit doctor rules --full"],
+        examples: ["redis-audit doctor rules", "redis-audit doctor rules --full"],
         run: (f) => rulesView(!!f.full),
     },
     commands: {
         summary: "every command doctor can send to a server (all read-only), and what it never sends",
-        usage: "kv-audit doctor commands",
+        usage: "redis-audit doctor commands",
         flags: {},
-        examples: ["kv-audit doctor commands"],
+        examples: ["redis-audit doctor commands"],
         run: () => commandsView(),
     },
     access: {
-        summary: "what access kv-audit needs for each way a cache is run, what it never needs, and how far each path was tested",
-        usage: "kv-audit doctor access [--deployment <id>]",
+        summary: "what access redis-audit needs for each way a cache is run, what it never needs, and how far each path was tested",
+        usage: "redis-audit doctor access [--deployment <id>]",
         flags: { deployment: { type: "string", desc: `one of: ${Object.keys(ACCESS).join(", ")}` } },
-        examples: ["kv-audit doctor access", "kv-audit doctor access --deployment redis-cloud", "kv-audit doctor access --deployment sre-managed"],
+        examples: ["redis-audit doctor access", "redis-audit doctor access --deployment redis-cloud", "redis-audit doctor access --deployment sre-managed"],
         run: (f) => accessView(f.deployment),
     },
     acl: {
         summary: "the minimal read-only user for an audit (no key access, no CONFIG)",
-        usage: "kv-audit doctor acl --provider <self|dragonfly|redis-cloud> [--version x.y]",
+        usage: "redis-audit doctor acl --provider <self|dragonfly|redis-cloud> [--version x.y]",
         flags: {
             provider: { type: "string", desc: "self | dragonfly | redis-cloud (required)" },
             version: { type: "string", desc: "server version, e.g. 7.2 (default 7)" },
         },
-        examples: ["kv-audit doctor acl --provider self", "kv-audit doctor acl --provider redis-cloud"],
+        examples: ["redis-audit doctor acl --provider self", "redis-audit doctor acl --provider redis-cloud"],
         run: (f) => aclView(f),
     },
     script: {
-        summary: "print a read-only shell script that collects what `kv-audit doctor --from-file` parses, for hosts kv-audit cannot reach",
-        usage: "kv-audit doctor script > collect.sh",
+        summary: "print a read-only shell script that collects what `redis-audit doctor --from-file` parses, for hosts redis-audit cannot reach",
+        usage: "redis-audit doctor script > collect.sh",
         flags: {},
-        examples: ["kv-audit doctor script > collect.sh && sh collect.sh > bundle.txt && kv-audit doctor --from-file bundle.txt"],
+        examples: ["redis-audit doctor script > collect.sh && sh collect.sh > bundle.txt && redis-audit doctor --from-file bundle.txt"],
         run: () => {
             process.stdout.write(COLLECT_SCRIPT);
             return {};
         },
     },
 };
-const subHelp = (name, s) => `kv-audit doctor ${name} — ${s.summary}\n\nusage:\n  ${s.usage}\n\nflags:\n${flagHelp(s.flags)}\n\nexamples:\n${s.examples.map((e) => `  ${e}`).join("\n")}\n`;
+const subHelp = (name, s) => `redis-audit doctor ${name} — ${s.summary}\n\nusage:\n  ${s.usage}\n\nflags:\n${flagHelp(s.flags)}\n\nexamples:\n${s.examples.map((e) => `  ${e}`).join("\n")}\n`;
 async function doctorInner(args) {
     const sub = args[0];
     if (sub && !sub.startsWith("-")) {
         const s = SUBS[sub];
         if (!s) {
             throw new AxiError(`unknown doctor subcommand: ${sub}`, "VALIDATION_ERROR", [
-                `subcommands: ${Object.keys(SUBS).join(", ")} (or none, to collect a snapshot). Run \`kv-audit doctor --help\``,
+                `subcommands: ${Object.keys(SUBS).join(", ")} (or none, to collect a snapshot). Run \`redis-audit doctor --help\``,
             ]);
         }
         if (wantsHelp(args)) {
@@ -299,7 +299,7 @@ async function doctorInner(args) {
     const { flags } = parseFlags("doctor", args, DOCTOR_FLAGS);
     const sampleS = flags.sample ?? 60;
     if (sampleS < 1 || sampleS > 300) {
-        throw new AxiError("--sample must be between 1 and 300 seconds", "VALIDATION_ERROR", ["kv-audit doctor --sample 60"]);
+        throw new AxiError("--sample must be between 1 and 300 seconds", "VALIDATION_ERROR", ["redis-audit doctor --sample 60"]);
     }
     try {
         let collection;
@@ -320,17 +320,17 @@ async function doctorInner(args) {
         }
         const days = flags.days ?? 14;
         if (days < 1 || days > 60)
-            throw new AxiError("--days must be between 1 and 60", "VALIDATION_ERROR", ["kv-audit doctor --cloud prometheus ... --days 14"]);
+            throw new AxiError("--days must be between 1 and 60", "VALIDATION_ERROR", ["redis-audit doctor --cloud prometheus ... --days 14"]);
         const timeoutS = flags.timeout ?? 10;
         if (timeoutS < 1 || timeoutS > 120)
-            throw new AxiError("--timeout must be between 1 and 120 seconds", "VALIDATION_ERROR", ["kv-audit doctor --timeout 10"]);
+            throw new AxiError("--timeout must be between 1 and 120 seconds", "VALIDATION_ERROR", ["redis-audit doctor --timeout 10"]);
         // With --cloud, the server itself is read only when a connection is named explicitly (or --live).
         const liveFlagNames = ["url", "profile", "password-file", "url-file", "password-command", "env-file", "sentinel", "all-nodes", "live"];
         const wantsLive = !cloudFlag || !!fromFile || liveFlagNames.some((k) => flags[k] !== undefined);
         if (cloudFlag === "prometheus") {
             const url = flags["prometheus-url"] ?? process.env.PROMETHEUS_URL;
             if (!url)
-                throw new AxiError("--cloud prometheus needs --prometheus-url (or PROMETHEUS_URL in the environment)", "VALIDATION_ERROR", ["kv-audit doctor --cloud prometheus --prometheus-url https://prometheus.internal:9090 --prometheus-selector 'job=\"redis\"'"]);
+                throw new AxiError("--cloud prometheus needs --prometheus-url (or PROMETHEUS_URL in the environment)", "VALIDATION_ERROR", ["redis-audit doctor --cloud prometheus --prometheus-url https://prometheus.internal:9090 --prometheus-selector 'job=\"redis\"'"]);
             const got = await collectPrometheus({
                 url,
                 selector: flags["prometheus-selector"],
@@ -352,7 +352,7 @@ async function doctorInner(args) {
                 text = readFileSync(fromFile, "utf8");
             }
             catch {
-                throw new AxiError("could not read that file", "BAD_FILE", ["check the path: kv-audit doctor --from-file <file>"]);
+                throw new AxiError("could not read that file", "BAD_FILE", ["check the path: redis-audit doctor --from-file <file>"]);
             }
             collection = collectOffline(text);
         }
@@ -369,7 +369,7 @@ async function doctorInner(args) {
             });
             if (flags.user && !target.password) {
                 throw new AxiError("--user needs a password to authenticate with", "VALIDATION_ERROR", [
-                    "kv-audit login <name> (saves the user and password), then kv-audit doctor --profile <name>",
+                    "redis-audit login <name> (saves the user and password), then redis-audit doctor --profile <name>",
                     "or add --password-file <path> or --password-command <cmd>",
                 ]);
             }
@@ -413,10 +413,10 @@ async function doctorInner(args) {
             };
             if (flags.sentinel) {
                 if (!flags["sentinel-master"]) {
-                    throw new AxiError("--sentinel-master is required with --sentinel", "VALIDATION_ERROR", ["kv-audit doctor --sentinel h1:26379,h2:26379 --sentinel-master <name>"]);
+                    throw new AxiError("--sentinel-master is required with --sentinel", "VALIDATION_ERROR", ["redis-audit doctor --sentinel h1:26379,h2:26379 --sentinel-master <name>"]);
                 }
                 const pwFile = flags["sentinel-password-file"];
-                let sentinelPw = process.env.KV_AUDIT_SENTINEL_PASSWORD;
+                let sentinelPw = process.env.REDIS_AUDIT_SENTINEL_PASSWORD;
                 if (pwFile) {
                     try {
                         sentinelPw = readFileSync(pwFile, "utf8").trim();
@@ -473,7 +473,7 @@ async function doctorInner(args) {
         const leaks = genericLeaks(text);
         if (!check.ok || leaks.length > 0 || portHit(text, port)) {
             throw new AxiError("snapshot failed its privacy check and was not written", "PRIVACY_CHECK_FAILED", [
-                "this is a bug in kv-audit; nothing was saved. Report it without sharing the data",
+                "this is a bug in redis-audit; nothing was saved. Report it without sharing the data",
             ]);
         }
         if (flags.json) {
@@ -481,7 +481,7 @@ async function doctorInner(args) {
             return {};
         }
         const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-        const defaultName = `kv-audit-snapshot-${stamp}.json`;
+        const defaultName = `redis-audit-snapshot-${stamp}.json`;
         let file = resolve(flags.out ?? defaultName);
         // --out may name a directory (an agent often passes one): put the default file name inside it.
         try {
@@ -512,8 +512,8 @@ async function doctorInner(args) {
         return compact({
             ...summarize(snap, file),
             help: [
-                `Run \`kv-audit doctor view ${file} --full\` to see every field`,
-                "Run `kv-audit instructions --ref snapshot-report` for how an agent should explain these findings",
+                `Run \`redis-audit doctor view ${file} --full\` to see every field`,
+                "Run `redis-audit instructions --ref snapshot-report` for how an agent should explain these findings",
             ],
         });
     }
@@ -529,7 +529,7 @@ function loadThresholds(path, sloMs, cores) {
             raw = JSON.parse(readFileSync(path, "utf8"));
         }
         catch {
-            throw new AxiError("could not read the thresholds file as JSON", "VALIDATION_ERROR", ["see `kv-audit doctor rules` for threshold names"]);
+            throw new AxiError("could not read the thresholds file as JSON", "VALIDATION_ERROR", ["see `redis-audit doctor rules` for threshold names"]);
         }
         const known = new Set([...Object.keys(DEFAULT_THRESHOLDS), "slo_ms", "cores"]);
         for (const [k, v] of Object.entries(raw)) {
@@ -555,9 +555,9 @@ function rulesView(full) {
         thresholds: DEFAULT_THRESHOLDS,
         ...(full ? { sources: Object.fromEntries(ALL_RULES.map((r) => [r.id, r.sources])) } : {}),
         help: [
-            "basis=sourced means the threshold comes from a vendor doc or a widely used alert rule; heuristic means it is kv-audit's own choice",
-            "Override with `kv-audit doctor --thresholds <file.json>` or `--slo-ms <ms>`",
-            ...(full ? [] : ["Run `kv-audit doctor rules --full` for each check's sources"]),
+            "basis=sourced means the threshold comes from a vendor doc or a widely used alert rule; heuristic means it is redis-audit's own choice",
+            "Override with `redis-audit doctor --thresholds <file.json>` or `--slo-ms <ms>`",
+            ...(full ? [] : ["Run `redis-audit doctor rules --full` for each check's sources"]),
         ],
     };
 }
@@ -566,7 +566,7 @@ function commandsView() {
         commands: COMMAND_PLAN,
         count: `${COMMAND_PLAN.length} commands, all read-only`,
         never_sent: ["SLOWLOG GET", "CLIENT LIST", "KEYS", "SCAN", "MONITOR", "OBJECT", "MEMORY USAGE", "DEBUG", "FLUSH*", "CONFIG SET", "any write"],
-        help: ["Run `kv-audit doctor acl --provider <self|dragonfly|redis-cloud>` for a read-only user that can run exactly these"],
+        help: ["Run `redis-audit doctor acl --provider <self|dragonfly|redis-cloud>` for a read-only user that can run exactly these"],
     };
 }
 const ACL_PROVIDERS = ["self", "dragonfly", "redis-cloud"];
@@ -574,24 +574,24 @@ function aclView(f) {
     const provider = f.provider;
     if (!provider || !ACL_PROVIDERS.includes(provider)) {
         throw new AxiError(provider ? `unknown --provider ${provider}` : "--provider is required", "VALIDATION_ERROR", [
-            `kv-audit doctor acl --provider <${ACL_PROVIDERS.join("|")}>`,
+            `redis-audit doctor acl --provider <${ACL_PROVIDERS.join("|")}>`,
         ]);
     }
     return { ...aclFor(provider, "redis", f.version) };
 }
 function viewSnapshot(path, full) {
     if (!path)
-        throw new AxiError("a snapshot file is required", "VALIDATION_ERROR", ["kv-audit doctor view <file> [--full]"]);
+        throw new AxiError("a snapshot file is required", "VALIDATION_ERROR", ["redis-audit doctor view <file> [--full]"]);
     let snap;
     try {
         snap = JSON.parse(readFileSync(path, "utf8"));
     }
     catch {
-        throw new AxiError("could not read that file as a kv-audit snapshot", "BAD_SNAPSHOT", ["collect one with `kv-audit doctor`"]);
+        throw new AxiError("could not read that file as a redis-audit snapshot", "BAD_SNAPSHOT", ["collect one with `redis-audit doctor`"]);
     }
     if (snap.schema !== SCHEMA)
-        throw new AxiError(`not a ${SCHEMA} file`, "BAD_SNAPSHOT", ["collect one with `kv-audit doctor`"]);
+        throw new AxiError(`not a ${SCHEMA} file`, "BAD_SNAPSHOT", ["collect one with `redis-audit doctor`"]);
     if (full)
         return snap;
-    return { ...summarize(snap, path), help: [`Run \`kv-audit doctor view ${path} --full\` for every field`] };
+    return { ...summarize(snap, path), help: [`Run \`redis-audit doctor view ${path} --full\` for every field`] };
 }

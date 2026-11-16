@@ -7,9 +7,9 @@ import { instructionsCommand } from "./instructions.mjs";
 import { reportCommand } from "./report.mjs";
 import { VERSION } from "./version.mjs";
 const DESCRIPTION = "Read-only audit for Redis, Valkey, and Dragonfly datastores. Writes a sanitized snapshot; never changes your data.";
-const TOP_LEVEL_HELP = `Key-Value Audit (kv-audit) — ${DESCRIPTION}
+const TOP_LEVEL_HELP = `Key-Value Audit (redis-audit) — ${DESCRIPTION}
 
-usage: kv-audit <command> [flags]
+usage: redis-audit <command> [flags]
 
 commands:
   doctor   collect a read-only snapshot and list findings
@@ -17,7 +17,7 @@ commands:
   report   build a health report (markdown) with a scorecard from a snapshot, and check it after the text is filled
   instructions   print the audit instructions an agent follows (they sit next to this script)
 
-run \`kv-audit <command> --help\` for flags and examples`;
+run \`redis-audit <command> --help\` for flags and examples`;
 export async function main(argv = process.argv.slice(2)) {
     await runAxiCli({
         description: DESCRIPTION,
@@ -32,6 +32,6 @@ export async function main(argv = process.argv.slice(2)) {
             report: async (args) => compact(reportCommand(args)),
             instructions: async (args) => compact(instructionsCommand(args)),
         },
-        renderUnknownCommand: (command) => `${encode({ error: `unknown command: ${command}`, code: "VALIDATION_ERROR", help: ["commands: doctor, login, report, instructions. Run `kv-audit --help`"] })}\n`,
+        renderUnknownCommand: (command) => `${encode({ error: `unknown command: ${command}`, code: "VALIDATION_ERROR", help: ["commands: doctor, login, report, instructions. Run `redis-audit --help`"] })}\n`,
     });
 }

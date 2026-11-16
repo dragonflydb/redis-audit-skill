@@ -77,7 +77,7 @@ export async function collectCluster(opts) {
     }));
     if (results.every((r) => !r.collection)) {
         throw new CollectError("none of the cluster's primaries could be read", results[0]?.error?.code ?? "NOT_CLUSTER", [
-            "the addresses the cluster announces may not be reachable from here (private IPs); run kv-audit inside that network",
+            "the addresses the cluster announces may not be reachable from here (private IPs); run redis-audit inside that network",
         ]);
     }
     return { nodes: results, hosts: [...new Set(primaries.map((n) => n.host))] };

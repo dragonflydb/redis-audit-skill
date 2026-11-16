@@ -17,12 +17,12 @@ function references() {
   return readdirSync(SKILL_DIR).filter((f) => f.endsWith(".md") && f !== "SKILL.md").map((f) => f.slice(0, -3)).sort();
 }
 
-const help = () => `kv-audit instructions — print the audit instructions that sit next to this script (what a coding agent follows).
+const help = () => `redis-audit instructions — print the audit instructions that sit next to this script (what a coding agent follows).
 
 usage:
-  kv-audit instructions                  the main instructions (SKILL.md)
-  kv-audit instructions --ref <name>     one reference
-  kv-audit instructions --refs           the main instructions followed by every reference
+  redis-audit instructions                  the main instructions (SKILL.md)
+  redis-audit instructions --ref <name>     one reference
+  redis-audit instructions --refs           the main instructions followed by every reference
 
 references: ${references().join(", ")}
 

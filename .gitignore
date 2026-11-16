@@ -1,2 +1,2 @@
-kv-audit-snapshot-*.json
+redis-audit-snapshot-*.json
 *.log

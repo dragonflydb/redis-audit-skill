@@ -29,8 +29,8 @@ export function genericLeaks(serialized) {
  * Identifiers (hosts, usernames, cloud resource names...) are checked against the snapshot text, but a common name
  * ("redis", "cache", "prod") would collide with legitimate vocabulary and cause a false alarm. Only distinctive ids are checked;
  * the snapshot never reads these values in the first place, so this is a second line of defense, not the first.
- * The generated ACL username "kv-audit" is also tool vocabulary in the snapshot schema.
+ * The generated ACL username "redis-audit" is also tool vocabulary in the snapshot schema.
  * This filter applies only to identifiers; passwords and other secrets are always passed to redactCheck.
  */
-const GENERIC = new Set(["kv-audit", "redis", "dragonfly", "prometheus", "cache", "primary", "replica", "default", "test", "prod", "dev", "staging", "node", "enabled", "disabled"]);
+const GENERIC = new Set(["redis-audit", "redis", "dragonfly", "prometheus", "cache", "primary", "replica", "default", "test", "prod", "dev", "staging", "node", "enabled", "disabled"]);
 export const distinctive = (id) => id.length >= 6 && !GENERIC.has(id.toLowerCase());

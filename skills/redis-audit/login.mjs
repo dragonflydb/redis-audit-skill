@@ -12,15 +12,15 @@ const FLAGS = {
     "prometheus-url": { type: "string", desc: "the query URL of a Prometheus (or Mimir, Thanos, Grafana Cloud) that scrapes this datastore, WITHOUT credentials: saved with the connection so one `doctor` run also reads 14 days of history. Prompted if omitted (Enter skips)" },
     prometheus: { type: "string", desc: "Redis Cloud Pro: address of the subscription's Prometheus endpoint (Metrics tab, Connect to Prometheus), e.g. 10.0.0.12:8070. It has no password: it is the only way to read CPU. Prompted for Redis Cloud hosts" },
 };
-const LOGIN_HELP = `kv-audit login — save a datastore connection once, in your own terminal, so an agent can use it by name.
+const LOGIN_HELP = `redis-audit login — save a datastore connection once, in your own terminal, so an agent can use it by name.
 
 usage:
-  kv-audit login                 list saved profile names (never their contents)
-  kv-audit login <name>          ask for the URL and password (hidden), and for a Prometheus that scrapes it (optional), save them as profile <name>
-  kv-audit login --remove <name> delete the saved connection <name> (no terminal needed)
+  redis-audit login                 list saved profile names (never their contents)
+  redis-audit login <name>          ask for the URL and password (hidden), and for a Prometheus that scrapes it (optional), save them as profile <name>
+  redis-audit login --remove <name> delete the saved connection <name> (no terminal needed)
 
 The password is typed into a hidden prompt: it is never a flag, never printed and never seen by a coding agent.
-It is stored in ~/.config/kv-audit/credentials (mode 600). Use it with: kv-audit doctor --profile <name>
+It is stored in ~/.config/redis-audit/credentials (mode 600). Use it with: redis-audit doctor --profile <name>
 Saving needs an interactive terminal: use a separate terminal window. An agent's shell escape may not provide one; if it prints NEEDS_TERMINAL, use a separate window.
 Removing needs no terminal.
 If a Prometheus scrapes this datastore, give its query URL and how to log in to it (basic auth or a token, typed hidden) when asked, or press Enter to skip.
@@ -30,10 +30,10 @@ flags:
 ${flagHelp(FLAGS)}
 
 examples:
-  kv-audit login audit
-  kv-audit login staging --url rediss://cache.internal:6380
-  kv-audit login --remove audit
-  kv-audit login`;
+  redis-audit login audit
+  redis-audit login staging --url rediss://cache.internal:6380
+  redis-audit login --remove audit
+  redis-audit login`;
 function ask(prompt) {
     const rl = createInterface({ input: process.stdin, output: process.stderr, terminal: true });
     return new Promise((resolve) => rl.question(prompt, (a) => (rl.close(), resolve(a.trim()))));
@@ -70,11 +70,11 @@ function askHidden(prompt) {
 }
 function remove(name, withUrl, path) {
     if (withUrl)
-        throw new AxiError("--remove deletes a saved connection and takes no --url", "VALIDATION_ERROR", ["kv-audit login --remove <name>"]);
+        throw new AxiError("--remove deletes a saved connection and takes no --url", "VALIDATION_ERROR", ["redis-audit login --remove <name>"]);
     if (!name)
-        throw new AxiError("a profile name is required with --remove", "VALIDATION_ERROR", ["kv-audit login --remove <name>", "Run `kv-audit login` to list the saved names"]);
+        throw new AxiError("a profile name is required with --remove", "VALIDATION_ERROR", ["redis-audit login --remove <name>", "Run `redis-audit login` to list the saved names"]);
     if (!PROFILE_NAME.test(name))
-        throw new AxiError("profile names use letters, digits, dot, dash and underscore (up to 40)", "VALIDATION_ERROR", ["kv-audit login"]);
+        throw new AxiError("profile names use letters, digits, dot, dash and underscore (up to 40)", "VALIDATION_ERROR", ["redis-audit login"]);
     let result;
     try {
         result = removeProfile(path, name);
@@ -87,7 +87,7 @@ function remove(name, withUrl, path) {
         state: result.removed ? "removed" : "not_found (no-op)",
         file: tilde(path),
         remaining: result.remaining.length ? result.remaining : "none",
-        help: result.removed ? ["Run `kv-audit login <name>` to save a connection again"] : ["Run `kv-audit login` to list the saved names"],
+        help: result.removed ? ["Run `redis-audit login <name>` to save a connection again"] : ["Run `redis-audit login` to list the saved names"],
     };
 }
 export async function loginCommand(args) {
@@ -105,15 +105,15 @@ export async function loginCommand(args) {
         return {
             profiles: names.length ? names : "none saved yet",
             file: tilde(path),
-            help: ["Save one in your own terminal: `kv-audit login <name>` (the password is typed into a hidden prompt)", "Then use it: `kv-audit doctor --profile <name>`"],
+            help: ["Save one in your own terminal: `redis-audit login <name>` (the password is typed into a hidden prompt)", "Then use it: `redis-audit doctor --profile <name>`"],
         };
     }
     if (!PROFILE_NAME.test(name)) {
-        throw new AxiError("profile names use letters, digits, dot, dash and underscore (up to 40)", "VALIDATION_ERROR", ["kv-audit login audit"]);
+        throw new AxiError("profile names use letters, digits, dot, dash and underscore (up to 40)", "VALIDATION_ERROR", ["redis-audit login audit"]);
     }
     if (!process.stdin.isTTY || !process.stderr.isTTY) {
-        throw new AxiError("`kv-audit login` needs an interactive terminal so the password is never visible to anything else", "NEEDS_TERMINAL", [
-            `ask the user to run \`kv-audit login ${name}\` in their own terminal, then continue with \`kv-audit doctor --profile ${name}\``,
+        throw new AxiError("`redis-audit login` needs an interactive terminal so the password is never visible to anything else", "NEEDS_TERMINAL", [
+            `ask the user to run \`redis-audit login ${name}\` in their own terminal, then continue with \`redis-audit doctor --profile ${name}\``,
             "do not ask them to paste the password into the chat",
         ]);
     }
@@ -145,7 +145,7 @@ export async function loginCommand(args) {
                 prometheus = normalizeEndpoint(raw);
             }
             catch (e) {
-                throw new AxiError(e.message, "BAD_PROMETHEUS_ENDPOINT", ["e.g. 10.0.0.12:8070, or run `kv-audit login <name>` again and press Enter to skip"]);
+                throw new AxiError(e.message, "BAD_PROMETHEUS_ENDPOINT", ["e.g. 10.0.0.12:8070, or run `redis-audit login <name>` again and press Enter to skip"]);
             }
         }
     }
@@ -179,14 +179,14 @@ export async function loginCommand(args) {
                 selector = parseSelector(rawSel);
             }
             catch (e) {
-                throw new AxiError(e.message, "BAD_PROMETHEUS_SELECTOR", ['e.g. job="redis-orders", or press Enter to let kv-audit list what reports there']);
+                throw new AxiError(e.message, "BAD_PROMETHEUS_SELECTOR", ['e.g. job="redis-orders", or press Enter to let redis-audit list what reports there']);
             }
         }
         promQuery = { url, basic, token, tenant: tenant || undefined, selector };
     }
     const { replaced } = upsertProfile(path, name, buildUrl(target), { prometheus, promQuery });
     return {
-        saved: { profile: name, file: tilde(path), mode: "600", replaced, ...(promQuery ? { prometheus_history: "saved (doctor --profile also reads 14 days of history)" } : {}), ...(prometheus ? { redis_cloud_prometheus: "saved (used for CPU when kv-audit runs inside the peered network)" } : {}) },
-        help: [`Run \`kv-audit doctor --profile ${name}\` (an agent can run this: it only needs the name)`],
+        saved: { profile: name, file: tilde(path), mode: "600", replaced, ...(promQuery ? { prometheus_history: "saved (doctor --profile also reads 14 days of history)" } : {}), ...(prometheus ? { redis_cloud_prometheus: "saved (used for CPU when redis-audit runs inside the peered network)" } : {}) },
+        help: [`Run \`redis-audit doctor --profile ${name}\` (an agent can run this: it only needs the name)`],
     };
 }

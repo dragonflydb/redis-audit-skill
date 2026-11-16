@@ -6,13 +6,13 @@ compatibility review, not a pitch. It never migrates anything and never edits pr
 ## Rules
 
 - Read-only. Do not change files, deploy configs, infrastructure code or any running system.
-- Do not ask for passwords or API keys. Do not connect to any Redis except through `kv-audit doctor`, as in Step 3 of the main instructions.
+- Do not ask for passwords or API keys. Do not connect to any Redis except through `redis-audit doctor`, as in Step 3 of the main instructions.
 - This checklist does not recommend anything: it states what is compatible, what needs a test, and what differs. Whether Dragonfly is
   worth testing is decided only by Step 5 of the main instructions, and what you propose is always a benchmark in a test environment, never a production change.
 - Anything not clearly documented as supported is **needs a test**, never "works as-is".
 - Reply in chat. Write a file only if the user explicitly asks, and never in production configuration.
 - Re-verify facts against the live docs before relying on them: Dragonfly's compatibility page changes. **If you cannot fetch
-  them (no network), say so in the report, rely on `DRAGONFLY-COMPAT` (`DRAGONFLY-COMPAT.md`, or `kv-audit instructions --ref DRAGONFLY-COMPAT`), and label the compatibility source "not re-verified;
+  them (no network), say so in the report, rely on `DRAGONFLY-COMPAT` (`DRAGONFLY-COMPAT.md`, or `redis-audit instructions --ref DRAGONFLY-COMPAT`), and label the compatibility source "not re-verified;
   facts as recorded on <date in DRAGONFLY-COMPAT>". Never present the recorded date as today's check.**
   Start from the Dragonfly docs page "Command reference: Compatibility" and read
   `DRAGONFLY-COMPAT` (what was verified, when, and which items the docs do not state).
@@ -36,7 +36,7 @@ compatibility review, not a pitch. It never migrates anything and never edits pr
      (parameter groups, node types), CI. Report file paths and settings you found.
    - **Tooling that calls unsupported commands:** `redis-cli --hotkeys`, `--bigkeys` use OBJECT FREQ / SCAN;
      monitoring that uses LATENCY or MEMORY DOCTOR.
-2. **Optionally use a snapshot.** If a snapshot exists, `kv-audit doctor view <file> --full` shows, under `nodes[].t1`, the commands
+2. **Optionally use a snapshot.** If a snapshot exists, `redis-audit doctor view <file> --full` shows, under `nodes[].t1`, the commands
    really executed in production (`commandstats`, calls per command) and real settings (`modules`, `persistence.aof_enabled`).
    Prefer that over guessing from code. If there is none and the user wants real command usage, collect one as in Step 3 of the
    main instructions.

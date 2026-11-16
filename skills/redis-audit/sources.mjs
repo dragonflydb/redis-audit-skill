@@ -19,5 +19,5 @@ export const SRC = {
     celeryGuide: "Celery broker scaling notes",
     dragonflyCompat: "Dragonfly docs: command compatibility",
     dragonflyScripting: "Dragonfly docs: scripting",
-    providerMetrics: "kv-audit DEPLOYMENTS.md",
+    providerMetrics: "redis-audit DEPLOYMENTS.md",
 };

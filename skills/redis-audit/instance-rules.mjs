@@ -105,7 +105,7 @@ export const INSTANCE_RULES = [
                 return { status: "firing", severity: "warn", confidence: "confirmed_now", summary: `${evicted} client(s) were disconnected for using too much memory (maxmemory-clients)`, evidence, caveat: "typical causes are a slow pub/sub subscriber, a huge MGET reply or a very large pipeline: the code review should look for them" };
             }
             if (sharePct !== undefined && sharePct >= c.t.client_buffer_pct) {
-                return { status: "firing", severity: "info", confidence: "snapshot_only", summary: `client buffers hold ${Math.round(sharePct)}% of used memory`, evidence, caveat: "buffers are not counted toward maxmemory for replicas and AOF, and no source gives a threshold: this one is kv-audit's own. Look for slow subscribers or large pipelines" };
+                return { status: "firing", severity: "info", confidence: "snapshot_only", summary: `client buffers hold ${Math.round(sharePct)}% of used memory`, evidence, caveat: "buffers are not counted toward maxmemory for replicas and AOF, and no source gives a threshold: this one is redis-audit's own. Look for slow subscribers or large pipelines" };
             }
             return ok("client buffers are small", "confirmed_now", evidence);
         },

@@ -8,7 +8,7 @@ import { fixture } from "./test-fixtures.mjs";
 
 // Collector-level regression test for the Celery queue-size reads. In a cluster the three fixed keys live on one shard, so every other shard answers
 // MOVED and the audit would report its own errors back as a finding. The collector must not send them there, and must still send them to a standalone server.
-const cli = new URL("../skills/kv-audit/kv-audit.mjs", import.meta.url).pathname;
+const cli = new URL("../skills/redis-audit/redis-audit.mjs", import.meta.url).pathname;
 const closers = [];
 afterEach(async () => {
   await Promise.all(closers.splice(0).map((c) => c()));
@@ -51,8 +51,8 @@ function fakeRedis({ cluster }) {
 // Async on purpose: the fake server lives in this process, so a blocking spawn would stop it from answering the CLI.
 const audit = (port) =>
   new Promise((resolve) => {
-    const h = mkdtempSync(join(tmpdir(), "kv-audit-broker-"));
-    mkdirSync(join(h, ".config", "kv-audit"), { recursive: true });
+    const h = mkdtempSync(join(tmpdir(), "redis-audit-broker-"));
+    mkdirSync(join(h, ".config", "redis-audit"), { recursive: true });
     const out = join(h, "snap.json");
     execFile(
       process.execPath,

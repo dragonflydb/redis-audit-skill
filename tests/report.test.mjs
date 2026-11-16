@@ -1,10 +1,10 @@
 import { describe, expect, it } from "./test-expect.mjs";
-import { AREAS, buildReport, checkReport, parseCodeFindings, scoreReport } from "../skills/kv-audit/report.mjs";
-import { PLAIN, plainText } from "../skills/kv-audit/report-text.mjs";
-import { NEEDS } from "../skills/kv-audit/coverage.mjs";
+import { AREAS, buildReport, checkReport, parseCodeFindings, scoreReport } from "../skills/redis-audit/report.mjs";
+import { PLAIN, plainText } from "../skills/redis-audit/report-text.mjs";
+import { NEEDS } from "../skills/redis-audit/coverage.mjs";
 
 const f = (rule, status, severity, node) => ({ rule, status, severity, confidence: "confirmed_now", summary: `${rule} summary`, evidence: { a: 1 }, ...(node ? { node } : {}) });
-const snap = (findings) => ({ schema: "kv-audit.snapshot/v1", meta: { engine: "redis", version: "7.4.12", provider_hint: "self-hosted-or-unknown", sample_s: 30, captured_at: "2026-11-12T00:00:00.000Z", warnings: [], workload: { class: "cache", evidence: [] } }, nodes: [], findings, unavailable: [] });
+const snap = (findings) => ({ schema: "redis-audit.snapshot/v1", meta: { engine: "redis", version: "7.4.12", provider_hint: "self-hosted-or-unknown", sample_s: 30, captured_at: "2026-11-12T00:00:00.000Z", warnings: [], workload: { class: "cache", evidence: [] } }, nodes: [], findings, unavailable: [] });
 const snapOf2 = (findings) => snap(findings);
 const row = (rows, id) => rows.find((r) => r.id === id);
 
@@ -67,7 +67,7 @@ describe("the report file", () => {
   });
   it("fails when the manifest was removed, and when a secret is written into the text", () => {
     const ok = fill(buildReport(snap(findings)).markdown);
-    expect(checkReport(ok.replace(/<!-- kv-audit:manifest.*-->/, "")).join(" ")).toMatch(/manifest/);
+    expect(checkReport(ok.replace(/<!-- redis-audit:manifest.*-->/, "")).join(" ")).toMatch(/manifest/);
     expect(checkReport(ok.replace("Memory is the first thing", "Use redis://default:hunter2secret@cache.internal:6379. Memory is the first thing")).join(" ")).toMatch(/secret/);
   });
   it("marks the code review n/a when none was supplied, and lists the findings when one was", () => {
@@ -80,7 +80,7 @@ describe("the report file", () => {
 });
 
 describe("the checks table", () => {
-  const snapOf = (findings) => ({ schema: "kv-audit.snapshot/v1", meta: { engine: "redis", version: "7.4.12", provider_hint: "self-hosted-or-unknown", sample_s: 30, captured_at: "2026-11-12T00:00:00.000Z", warnings: [], workload: { class: "cache", evidence: [] } }, nodes: [], findings, unavailable: [] });
+  const snapOf = (findings) => ({ schema: "redis-audit.snapshot/v1", meta: { engine: "redis", version: "7.4.12", provider_hint: "self-hosted-or-unknown", sample_s: 30, captured_at: "2026-11-12T00:00:00.000Z", warnings: [], workload: { class: "cache", evidence: [] } }, nodes: [], findings, unavailable: [] });
   const mk = (rule, status, severity, summary) => ({ rule, status, severity, confidence: "confirmed_now", summary: summary ?? `${rule} summary` });
   it("lists every check that ran, with passed, firing and not-measurable results, and counts them", () => {
     const { markdown } = buildReport(snapOf([mk("MEM-NEAR-MAX", "firing", "warn", "memory is at 100%"), mk("MEM-OOM-WRITES", "ok", undefined, "no OOM errors"), mk("OVERSIZED", "insufficient_data", undefined, "uptime too short")]));

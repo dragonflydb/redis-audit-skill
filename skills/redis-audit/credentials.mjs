@@ -14,7 +14,7 @@ export class CredentialError extends Error {
 export const defaultDeps = {
     env: process.env,
     runCommand: (cmd) => execFileSync("/bin/sh", ["-c", cmd], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }),
-    profilePath: join(homedir(), ".config", "kv-audit", "credentials"),
+    profilePath: join(homedir(), ".config", "redis-audit", "credentials"),
 };
 function readSecretFile(path, what) {
     try {
@@ -22,7 +22,7 @@ function readSecretFile(path, what) {
     }
     catch {
         throw new CredentialError(`could not read ${what}`, "CREDENTIAL_FILE", [
-            `check that the ${what} exists and is readable: kv-audit doctor --help`,
+            `check that the ${what} exists and is readable: redis-audit doctor --help`,
         ]);
     }
 }
@@ -134,28 +134,28 @@ export function resolveTarget(input, deps = defaultDeps) {
         source ||= "password-command";
     }
     if (!base) {
-        const envUrl = deps.env.KV_AUDIT_REDIS_URL ?? deps.env.REDIS_URL;
+        const envUrl = deps.env.REDIS_AUDIT_REDIS_URL ?? deps.env.REDIS_URL;
         if (input.url) {
             fromUrl(input.url, "url");
             if (base.password) {
                 throw new CredentialError("a password was passed on the command line", "SECRET_IN_ARGV", [
-                    "save it once in your own terminal with `kv-audit login <name>`, then use --profile <name>",
+                    "save it once in your own terminal with `redis-audit login <name>`, then use --profile <name>",
                     "or pass the URL without the password plus --password-file <path> or --password-command <cmd>, or export REDIS_URL",
                 ]);
             }
         }
         else if (envUrl) {
-            fromUrl(envUrl, deps.env.KV_AUDIT_REDIS_URL ? "env:KV_AUDIT_REDIS_URL" : "env:REDIS_URL");
+            fromUrl(envUrl, deps.env.REDIS_AUDIT_REDIS_URL ? "env:REDIS_AUDIT_REDIS_URL" : "env:REDIS_URL");
         }
         else {
             throw new CredentialError("no datastore target given", "NO_TARGET", [
-                "REDIS_URL=rediss://host:6379 kv-audit doctor",
-                "kv-audit doctor --profile <name>",
+                "REDIS_URL=rediss://host:6379 redis-audit doctor",
+                "redis-audit doctor --profile <name>",
             ]);
         }
     }
     const t = base;
-    password ??= t.password ?? deps.env.KV_AUDIT_REDIS_PASSWORD ?? deps.env.REDISCLI_AUTH;
+    password ??= t.password ?? deps.env.REDIS_AUDIT_REDIS_PASSWORD ?? deps.env.REDISCLI_AUTH;
     username ??= t.username;
     return {
         host: t.host,

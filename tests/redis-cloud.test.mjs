@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "./test-expect.mjs";
-import { derive } from "../skills/kv-audit/derive.mjs";
-import { mapInfo } from "../skills/kv-audit/map-allowlist.mjs";
-import { parseInfo } from "../skills/kv-audit/parse-info.mjs";
+import { derive } from "../skills/redis-audit/derive.mjs";
+import { mapInfo } from "../skills/redis-audit/map-allowlist.mjs";
+import { parseInfo } from "../skills/redis-audit/parse-info.mjs";
 import { scenario } from "./test-helpers.mjs";
 import { fixture } from "./test-fixtures.mjs";
 const raw = fixture("redis-7.raw");

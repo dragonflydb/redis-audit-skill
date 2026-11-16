@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "./test-expect.mjs";
-import { derive } from "../skills/kv-audit/derive.mjs";
-import { mapInfo } from "../skills/kv-audit/map-allowlist.mjs";
-import { parseInfo } from "../skills/kv-audit/parse-info.mjs";
-import { distinctive, portHit, redactCheck } from "../skills/kv-audit/redact-check.mjs";
-import { aclFor } from "../skills/kv-audit/doctor-access.mjs";
-import { SCHEMA } from "../skills/kv-audit/schema.mjs";
+import { derive } from "../skills/redis-audit/derive.mjs";
+import { mapInfo } from "../skills/redis-audit/map-allowlist.mjs";
+import { parseInfo } from "../skills/redis-audit/parse-info.mjs";
+import { distinctive, portHit, redactCheck } from "../skills/redis-audit/redact-check.mjs";
+import { aclFor } from "../skills/redis-audit/doctor-access.mjs";
+import { SCHEMA } from "../skills/redis-audit/schema.mjs";
 import { fixture } from "./test-fixtures.mjs";
 const raw = fixture("redis-7.raw");
 describe("parseInfo / mapInfo on real Redis 7.4 output", () => {
@@ -112,11 +112,11 @@ describe("redactCheck", () => {
     });
     it("still checks passwords that match tool vocabulary", () => {
         const text = JSON.stringify({ schema: SCHEMA });
-        expect(redactCheck(text, [{ label: "password", value: "kv-audit" }])).toEqual({ ok: false, hits: ["password"] });
+        expect(redactCheck(text, [{ label: "password", value: "redis-audit" }])).toEqual({ ok: false, hits: ["password"] });
     });
     it("still detects distinctive usernames and hosts containing the tool name", () => {
-        const username = "kv-audit-orders";
-        const host = "kv-audit.internal";
+        const username = "redis-audit-orders";
+        const host = "redis-audit.internal";
         expect(distinctive(username)).toBe(true);
         expect(distinctive(host)).toBe(true);
         expect(redactCheck(JSON.stringify({ username, host }), [

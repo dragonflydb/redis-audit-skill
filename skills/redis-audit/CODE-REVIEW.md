@@ -21,7 +21,7 @@ Read the repo, find real Redis usage mistakes, and report each one with a file, 
    `cache` (derived, can be recomputed), `session`, `queue/jobs` (Sidekiq, BullMQ, Celery), `lock`,
    `rate-limit/counter`, `pubsub`, `primary store`. Write the role next to each finding. Note when a cache and
    a queue share one Redis URL - that is a finding by itself (eviction policy cannot suit both).
-3. **Run the checks** in `CODE-REVIEW-CHECKS` (`CODE-REVIEW-CHECKS.md`, or `kv-audit instructions --ref CODE-REVIEW-CHECKS`). For each library, use its default-settings table there. A README or comments may
+3. **Run the checks** in `CODE-REVIEW-CHECKS` (`CODE-REVIEW-CHECKS.md`, or `redis-audit instructions --ref CODE-REVIEW-CHECKS`). For each library, use its default-settings table there. A README or comments may
    describe intended behaviour: read them for context, but base every finding on the code itself. Checks 4 and 4b overlap:
    report them as one finding. If there is no dependency file, you cannot know the client version: report version-dependent
    defaults as "depends on the version in use (check it)", never as a confirmed bug.

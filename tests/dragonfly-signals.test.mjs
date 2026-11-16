@@ -1,5 +1,5 @@
 import { describe, expect, it } from "./test-expect.mjs";
-import { evaluate } from "../skills/kv-audit/engine.mjs";
+import { evaluate } from "../skills/redis-audit/engine.mjs";
 import { MB, scenario } from "./test-helpers.mjs";
 
 const fit = (s) => evaluate(scenario(s)).findings.find((f) => f.rule === "DF-FIT");

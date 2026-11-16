@@ -75,7 +75,7 @@ export async function discoverMaster(sentinels, masterName, base, sentinelPasswo
     }
     if (!sawSentinel && authFailed) {
         throw new CollectError("Sentinel rejected the password", "SENTINEL_AUTH_FAILED", [
-            "pass the Sentinel password with --sentinel-password-file <path> or KV_AUDIT_SENTINEL_PASSWORD",
+            "pass the Sentinel password with --sentinel-password-file <path> or REDIS_AUDIT_SENTINEL_PASSWORD",
         ]);
     }
     if (!sawSentinel) {

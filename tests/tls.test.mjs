@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "./test-expect.mjs";
 // eval "$(node test-servers.mjs tls)" && node --test tls.test.mjs
-const url = process.env.KV_AUDIT_TEST_TLS_URL;
-const ca = process.env.KV_AUDIT_TEST_TLS_CA;
-const bin = new URL("../skills/kv-audit/kv-audit.mjs", import.meta.url).pathname;
+const url = process.env.REDIS_AUDIT_TEST_TLS_URL;
+const ca = process.env.REDIS_AUDIT_TEST_TLS_CA;
+const bin = new URL("../skills/redis-audit/redis-audit.mjs", import.meta.url).pathname;
 function run(args, redisUrl = url) {
     try {
         const out = execFileSync("node", [bin, "doctor", "--sample", "1", "--out", "/dev/null", ...args], {

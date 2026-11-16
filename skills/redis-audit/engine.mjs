@@ -46,13 +46,13 @@ export function evaluate(snapshot, overrides = {}) {
                         ? {
                             status: "insufficient_data",
                             confidence: "snapshot_only",
-                            summary: "the server restarted, failed over or had its stats reset during the sample, so no rate is valid; run `kv-audit doctor` again",
+                            summary: "the server restarted, failed over or had its stats reset during the sample, so no rate is valid; run `redis-audit doctor` again",
                         }
                         : node.derived.single_sample && NEEDS_TWO_READS.has(rule.id)
                             ? {
                                 status: "insufficient_data",
                                 confidence: "snapshot_only",
-                                summary: "needs two reads of the server; this snapshot has only one (collect with the offline script or `kv-audit doctor`)",
+                                summary: "needs two reads of the server; this snapshot has only one (collect with the offline script or `redis-audit doctor`)",
                             }
                             : rule.evaluate({ snapshot, node, workload: workloads[i], t });
         }

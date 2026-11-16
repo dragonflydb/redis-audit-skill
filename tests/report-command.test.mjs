@@ -2,8 +2,8 @@ import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "./test-expect.mjs";
-import { evaluate } from "../skills/kv-audit/engine.mjs";
-import { buildReport, reportCommand } from "../skills/kv-audit/report.mjs";
+import { evaluate } from "../skills/redis-audit/engine.mjs";
+import { buildReport, reportCommand } from "../skills/redis-audit/report.mjs";
 import { MB, scenario } from "./test-helpers.mjs";
 
 const withFindings = (s) => {
@@ -11,7 +11,7 @@ const withFindings = (s) => {
   return s;
 };
 const save = (snap) => {
-  const dir = mkdtempSync(join(tmpdir(), "kv-audit-report-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "redis-audit-report-test-"));
   const path = join(dir, "snap.json");
   writeFileSync(path, JSON.stringify(snap));
   return { dir, path };
@@ -67,7 +67,7 @@ describe("the report command", () => {
     const first = reportCommand([path]).report;
     const second = reportCommand([path]).report;
     expect(first).not.toBe(second);
-    expect(basename(dirname(first))).toMatch(/^kv-audit-report-/);
+    expect(basename(dirname(first))).toMatch(/^redis-audit-report-/);
     expect(statSync(dirname(first)).mode & 0o777).toBe(0o700);
     expect(statSync(first).mode & 0o777).toBe(0o600);
   });

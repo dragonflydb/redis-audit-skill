@@ -43,7 +43,7 @@ export function parseFlags(command, args, specs, maxPositionals = 0) {
         }
     }
     if (positionals.length > maxPositionals) {
-        throw new AxiError(`unexpected argument ${positionals[maxPositionals]} for \`${command}\``, "VALIDATION_ERROR", [`Run \`kv-audit ${command} --help\``]);
+        throw new AxiError(`unexpected argument ${positionals[maxPositionals]} for \`${command}\``, "VALIDATION_ERROR", [`Run \`redis-audit ${command} --help\``]);
     }
     return { flags, positionals };
 }

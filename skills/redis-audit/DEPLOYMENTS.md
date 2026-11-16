@@ -14,7 +14,7 @@ The factors an audit should judge the same way everywhere:
 | Run by a DevOps team, scraped by Prometheus | `redis_exporter` counters | mean time per command | main-thread CPU (Redis 7.2+) | yes | yes | yes | `--cloud prometheus` |
 | Redis Cloud Essentials / free | console charts only (not machine-readable) | console charts only | **not available anywhere** | `used_memory` in INFO; **no `maxmemory`** | INFO | console | live `INFO` over the Redis protocol |
 | Redis Cloud Pro | Prometheus `/v2` on port 8070, private network only | latency histograms (Prometheus) | Prometheus (`namedprocess_namegroup_thread_cpu_seconds_total`) | Prometheus | Prometheus | Prometheus | `--cloud prometheus` (their Prometheus) or `--redis-cloud-prometheus` (the endpoint, from inside the network) |
-| Upstash | live `INFO`: `max_ops_per_sec` plan limit | not in INFO; Prometheus has percentiles (paid plans) | **not available** (INFO or Prometheus) | `total_data_size` against `max_data_size` | INFO | not in INFO | live `INFO`; Prometheus only on paid plans, not read by kv-audit |
+| Upstash | live `INFO`: `max_ops_per_sec` plan limit | not in INFO; Prometheus has percentiles (paid plans) | **not available** (INFO or Prometheus) | `total_data_size` against `max_data_size` | INFO | not in INFO | live `INFO`; Prometheus only on paid plans, not read by redis-audit |
 | Dragonfly Cloud | Prometheus | Prometheus (`dragonfly_commands_duration_seconds`) | `dragonfly_cloud_cpu_usage` | Prometheus | Prometheus | Prometheus | `https://api.dragonflydb.cloud/v1/metrics`, bearer API key with "Read Metrics" |
 
 ## Per provider
@@ -22,7 +22,7 @@ The factors an audit should judge the same way everywhere:
 ### Redis Cloud (Redis Inc.)
 Sources: monitor performance, Prometheus with Redis Cloud, Prometheus metrics v2, Redis's own observability repo (Grafana dashboards and alert rules: the queries, and so the real labels), command compatibility, RBAC.
 
-- **CPU is not exposed over the Redis protocol or in the console charts, on any tier.** INFO has the CPU fields but they read `0.00` for ever (seen on a free-tier Redis 8.8 database); kv-audit treats that as "not reported". It exists only on the Pro-only Prometheus endpoint, or the Pro-only native Datadog push.
+- **CPU is not exposed over the Redis protocol or in the console charts, on any tier.** INFO has the CPU fields but they read `0.00` for ever (seen on a free-tier Redis 8.8 database); redis-audit treats that as "not reported". It exists only on the Pro-only Prometheus endpoint, or the Pro-only native Datadog push.
 - **INFO has no `maxmemory`**, and `CONFIG GET maxmemory` answers empty (free tier, observed). `CLUSTER INFO` and `LATENCY LATEST` are refused.
 - **Essentials and free:** console charts only (ops/sec, latency, memory, connections, evictions, hit ratio, network). No Prometheus. No metrics API.
 - **Pro:** Prometheus on port 8070, path `/v2`, reachable only from a network peered with the subscription (VPC peering, Private Service Connect, Transit Gateway or PrivateLink), from an RFC-1918 address in the same cloud and region. The documented scrape configuration has **no credentials**: access is by network address, and the Software example skips TLS verification. It is a scrape endpoint (text), not a query API.
@@ -36,7 +36,7 @@ Sources: Upstash Prometheus integration, and a live probe of a free database.
 
 - **Live `INFO` (observed, free database, Redis 8.4.0 compatible):** 34 fields. No CPU, uptime, role, network bytes or Replication section. `used_memory` is a stub (`0`) and `maxmemory` a fixed 64 MB; the real numbers are `total_data_size` and `max_data_size` (the plan's data limit, in Persistence), and `max_ops_per_sec` (Stats) is the plan's throughput limit.
 - **Commands:** `SLOWLOG`, `LATENCY` and `ROLE` answer "Command is not available"; `CONFIG GET` answers empty; `CLUSTER INFO` says cluster support is disabled.
-- **Prometheus endpoint:** exists, for Pro, Production Pack and Enterprise databases. Scrape URL `https://api.upstash.com/monitoring/prometheus` (federation: `.../federate`), authenticated with a per-database monitoring token as a bearer header. All series are `upstash_db_metrics{metric_name=...}` with labels `database_id`, `database_name`, `account_id`, `replica_id`. It has command and bandwidth counters, `current_client_count`, `total_hits`/`total_misses`, `throttled_commands`, and latency percentiles in nanoseconds (`*_service_latency_p50/p99/...`). **No CPU and no RAM usage metric.** kv-audit does not read it.
+- **Prometheus endpoint:** exists, for Pro, Production Pack and Enterprise databases. Scrape URL `https://api.upstash.com/monitoring/prometheus` (federation: `.../federate`), authenticated with a per-database monitoring token as a bearer header. All series are `upstash_db_metrics{metric_name=...}` with labels `database_id`, `database_name`, `account_id`, `replica_id`. It has command and bandwidth counters, `current_client_count`, `total_hits`/`total_misses`, `throttled_commands`, and latency percentiles in nanoseconds (`*_service_latency_p50/p99/...`). **No CPU and no RAM usage metric.** redis-audit does not read it.
 
 ### Dragonfly Cloud
 Sources: Dragonfly Cloud monitoring, Grafana dashboard 25167, Heroku metrics, OCI Cache metrics.
@@ -48,24 +48,24 @@ Sources: redis_exporter, Dragonfly monitoring, Prometheus HTTP API.
 
 Verified by running real servers, real exporters and a real Prometheus (not from documentation):
 - `redis_exporter` (oliver006, scraping Redis 7.4): `redis_commands_processed_total`, `redis_commands_total{cmd}` (subcommands as `client|setname`), `redis_commands_duration_seconds_total{cmd}`, `redis_cpu_{user,sys}_main_thread_seconds_total`, `redis_memory_used_bytes`, `redis_memory_max_bytes` (0 when `maxmemory` is unset), `redis_net_{input,output}_bytes_total`, `redis_connected_clients`, `redis_evicted_keys_total`, `redis_rejected_connections_total`, `redis_keyspace_{hits,misses}_total`, `redis_up`, and `redis_instance_info` with labels `role`, `redis_version`, `redis_mode`, `maxmemory_policy`. The main-thread CPU counters are emitted by Redis only where `RUSAGE_THREAD` exists (Linux), so macOS builds fall back to process CPU.
-- Dragonfly 2.1 `/metrics`: `dragonfly_commands_processed_total{listener}`, `dragonfly_net_{input,output}_bytes_total`, `dragonfly_memory_used_bytes`, `dragonfly_memory_max_bytes`, `dragonfly_connected_clients{listener}` (one series per listener, so kv-audit sums them), `dragonfly_evicted_keys_total`, `dragonfly_keyspace_{hits,misses}_total`, `dragonfly_uptime_in_seconds`, `dragonfly_master`, `dragonfly_version{version}`, `dragonfly_io_threads`. **It has no CPU metric, no per-command counts and no per-command timing.**
+- Dragonfly 2.1 `/metrics`: `dragonfly_commands_processed_total{listener}`, `dragonfly_net_{input,output}_bytes_total`, `dragonfly_memory_used_bytes`, `dragonfly_memory_max_bytes`, `dragonfly_connected_clients{listener}` (one series per listener, so redis-audit sums them), `dragonfly_evicted_keys_total`, `dragonfly_keyspace_{hits,misses}_total`, `dragonfly_uptime_in_seconds`, `dragonfly_master`, `dragonfly_version{version}`, `dragonfly_io_threads`. **It has no CPU metric, no per-command counts and no per-command timing.**
 - Redis Cloud Pro's endpoint names (`redis_server_*`, `namedprocess_*`, `endpoint_*`): the queries ran on a real Prometheus holding two days of backfilled data shaped like the endpoint, and returned the planted values. Never on a real Pro subscription.
-- Queries use `GET /api/v1/query` and `/api/v1/query_range` at an hourly step, with subqueries (`max_over_time(rate(x[5m])[1h:5m])`) for the busiest 5 minutes of each hour. Subqueries need a server that supports them (Prometheus 2.7+, Mimir, Thanos, VictoriaMetrics do); a server that limits samples per query answers 400/422 and kv-audit says so.
+- Queries use `GET /api/v1/query` and `/api/v1/query_range` at an hourly step, with subqueries (`max_over_time(rate(x[5m])[1h:5m])`) for the busiest 5 minutes of each hour. Subqueries need a server that supports them (Prometheus 2.7+, Mimir, Thanos, VictoriaMetrics do); a server that limits samples per query answers 400/422 and redis-audit says so.
 - Authentication is a bearer token, HTTP basic, and an `X-Scope-OrgID` tenant header. Amazon Managed Prometheus (SigV4) is not supported. Not tested against Mimir, Thanos, VictoriaMetrics or Grafana Cloud.
 
-## What kv-audit does with this today
+## What redis-audit does with this today
 
 | Deployment | Covered now | Not covered yet |
 |---|---|---|
 | Self-hosted, DevOps bundle | throughput, mean time per command, CPU, memory, connections, network bytes, hit rate, evictions, replication (INFO); p99 per command in live mode | p99 in bundle mode |
 | Run by a DevOps team, scraped by Prometheus | 14 days of CPU, memory, connections, evictions, hit rate, throughput, mean time per command | Mimir, Thanos, Grafana Cloud untested |
-| Redis Cloud | live `INFO` (no real CPU, no `maxmemory`); Pro: 14 days from a team's Prometheus (`--cloud prometheus`, `db` selector), or one minute from the endpoint itself (`--redis-cloud-prometheus`, or saved by `kv-audit login`), both per shard and per database | CPU on Essentials (not obtainable); the Pro paths are tested only against a fake endpoint and a real Prometheus with synthetic data |
+| Redis Cloud | live `INFO` (no real CPU, no `maxmemory`); Pro: 14 days from a team's Prometheus (`--cloud prometheus`, `db` selector), or one minute from the endpoint itself (`--redis-cloud-prometheus`, or saved by `redis-audit login`), both per shard and per database | CPU on Essentials (not obtainable); the Pro paths are tested only against a fake endpoint and a real Prometheus with synthetic data |
 | Upstash | live `INFO`, read through its own fields: `total_data_size` / `max_data_size` for memory, `max_ops_per_sec` as the plan throughput limit. CPU, uptime, role: not reported. Observed on one free database | their Prometheus endpoint |
 | Dragonfly Cloud | live `INFO` where the service allows it | their Prometheus endpoint |
 
 ## What each rule needs, per deployment
 
-Generated from `coverage.mjs` (a test keeps this table in sync). "needs Prometheus" means the rule works once a Prometheus that scrapes the Redis is saved with `kv-audit login`. A gap is always printed in the audit as "not measurable here" with the way to fill it.
+Generated from `coverage.mjs` (a test keeps this table in sync). "needs Prometheus" means the rule works once a Prometheus that scrapes the Redis is saved with `redis-audit login`. A gap is always printed in the audit as "not measurable here" with the way to fill it.
 
 <!-- coverage:start -->
 | Rule | self-hosted | Redis Cloud free | Redis Cloud Pro | Upstash | Prometheus only | team Prometheus |

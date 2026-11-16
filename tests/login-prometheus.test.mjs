@@ -4,15 +4,15 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "./test-expect.mjs";
-import { collectPrometheus } from "../skills/kv-audit/cloud-prometheus.mjs";
-import { resolveTarget } from "../skills/kv-audit/credentials.mjs";
-import { upsertProfile } from "../skills/kv-audit/profiles.mjs";
+import { collectPrometheus } from "../skills/redis-audit/cloud-prometheus.mjs";
+import { resolveTarget } from "../skills/redis-audit/credentials.mjs";
+import { upsertProfile } from "../skills/redis-audit/profiles.mjs";
 import { startPromFake } from "./test-fake-prometheus.mjs";
 import { fixture } from "./test-fixtures.mjs";
 
 // A login can also hold the Prometheus that scrapes the Redis (query URL and how to log in to it), so one `doctor --profile` run reads
 // the live instance and 14 days of history together.
-const cli = new URL("../skills/kv-audit/kv-audit.mjs", import.meta.url).pathname;
+const cli = new URL("../skills/redis-audit/redis-audit.mjs", import.meta.url).pathname;
 const REDIS_PW = "redisSecret-4821";
 const PROM_PW = "promSecret-7305";
 
@@ -47,9 +47,9 @@ function fakeRedis() {
 }
 
 const home = () => {
-  const h = mkdtempSync(join(tmpdir(), "kv-audit-home-"));
-  mkdirSync(join(h, ".config", "kv-audit"), { recursive: true });
-  return { h, profilePath: join(h, ".config", "kv-audit", "credentials") };
+  const h = mkdtempSync(join(tmpdir(), "redis-audit-home-"));
+  mkdirSync(join(h, ".config", "redis-audit"), { recursive: true });
+  return { h, profilePath: join(h, ".config", "redis-audit", "credentials") };
 };
 // Async on purpose: the fake servers live in this process, so a blocking spawn would stop them from answering the CLI.
 const run = (h, args) =>

@@ -129,7 +129,7 @@ export const RULES = [
         evaluate(c) {
             const oom = c.node.derived.oom_errors_delta ?? 0;
             // rejected_calls counts every refusal before execution: OOM, but also ACL NOPERM, wrong arity, READONLY on a replica...
-            // kv-audit's own introspection commands are excluded (an audit user is often not allowed CONFIG GET), and errorstats,
+            // redis-audit's own introspection commands are excluded (an audit user is often not allowed CONFIG GET), and errorstats,
             // which Redis 6.2+ breaks down by error type, decides whether a rejection was about memory at all.
             let rejected = 0;
             for (const [cmd, s1] of Object.entries(c.node.t1.commandstats)) {
@@ -349,7 +349,7 @@ export const RULES = [
             }
             const cpu = dd.cpu_main_pct;
             if (cpu === undefined)
-                return idk("not measurable here: this deployment reports no CPU (Redis Cloud free and Upstash do not). To measure it, save the Prometheus that scrapes this Redis with `kv-audit login` (redis_exporter, or Redis Cloud Pro's port 8070 endpoint), or run on a host you can read");
+                return idk("not measurable here: this deployment reports no CPU (Redis Cloud free and Upstash do not). To measure it, save the Prometheus that scrapes this Redis with `redis-audit login` (redis_exporter, or Redis Cloud Pro's port 8070 endpoint), or run on a host you can read");
             const src = c.node.derived.cpu_source;
             const evidence = { cpu_pct_of_one_core: pct(cpu), source: src, window_s: c.node.derived.window_s };
             const caveat = src === "redis_cloud_prometheus"
@@ -465,7 +465,7 @@ export const RULES = [
                 const why = probe?.status === "unsupported"
                     ? "this server or provider does not support LATENCY HISTOGRAM (Redis before 7.0, or blocked by a managed service)"
                     : probe?.status === "denied"
-                        ? "the ACL user is not allowed LATENCY HISTOGRAM (see `kv-audit doctor acl`)"
+                        ? "the ACL user is not allowed LATENCY HISTOGRAM (see `redis-audit doctor acl`)"
                         : probe && probe.status !== "ok"
                             ? `LATENCY HISTOGRAM failed (${probe.status})`
                             : probe
@@ -574,10 +574,10 @@ export const RULES = [
             const maxLen = c.node.extras.t0.slowlog_max_len ?? (dragonfly ? 20 : 128);
             const cap = maxLen * (dragonfly ? (c.node.t1.thread_count ?? 1) : 1);
             if (b === a && a >= cap) {
-                return idk(`the slow log is full (${a} of ${cap} entries), so new slow commands replace old ones and the count cannot grow; kv-audit reads only the count`);
+                return idk(`the slow log is full (${a} of ${cap} entries), so new slow commands replace old ones and the count cannot grow; redis-audit reads only the count`);
             }
             if (b > a) {
-                // kv-audit's own reads (INFO, DBSIZE, MEMORY STATS...) land in the slow log too when the server is busy. They are visible in the
+                // redis-audit's own reads (INFO, DBSIZE, MEMORY STATS...) land in the slow log too when the server is busy. They are visible in the
                 // command stats of the window, so count the ones whose mean time was over the threshold and do not blame the workload for them.
                 const thr = c.node.extras.t0.slowlog_slower_than_usec ?? 10_000;
                 const cw = c.node.derived.command_window;
@@ -591,15 +591,15 @@ export const RULES = [
                 const app = b - a - ownCount;
                 const evidence = { slowlog_len_before: a, slowlog_len_after: b, audit_own_slow_reads: ownCount, threshold_ms: pct(thr / 1000, 1) };
                 if (app <= 0) {
-                    return ok(`${b - a} new slow-log entries, all explained by kv-audit's own reads being slow on a busy server (${ownList}); none from the workload`, "confirmed_now", evidence);
+                    return ok(`${b - a} new slow-log entries, all explained by redis-audit's own reads being slow on a busy server (${ownList}); none from the workload`, "confirmed_now", evidence);
                 }
                 return {
                     status: "firing",
                     severity: "warn",
                     confidence: "confirmed_now",
-                    summary: `${app} commands from the workload crossed the ${pct(thr / 1000, 1)} ms slow-log threshold during the sample${ownCount ? ` (plus ${ownCount} of kv-audit's own reads)` : ""}`,
+                    summary: `${app} commands from the workload crossed the ${pct(thr / 1000, 1)} ms slow-log threshold during the sample${ownCount ? ` (plus ${ownCount} of redis-audit's own reads)` : ""}`,
                     evidence,
-                    caveat: "kv-audit reads only the count, never the entries, because entries contain keys and values; its own reads are subtracted using the window's command stats (an estimate)",
+                    caveat: "redis-audit reads only the count, never the entries, because entries contain keys and values; its own reads are subtracted using the window's command stats (an estimate)",
                 };
             }
             return ok("no new slow-log entries during the sample", "confirmed_now", { slowlog_len: b });
@@ -735,7 +735,7 @@ export const RULES = [
             const nodes = c.snapshot.nodes;
             if (nodes.length < 2) {
                 return c.node.t1.cluster_enabled
-                    ? idk("cluster mode: kv-audit read one endpoint only; add --all-nodes to compare shards")
+                    ? idk("cluster mode: redis-audit read one endpoint only; add --all-nodes to compare shards")
                     : ok("not a cluster", "snapshot_only");
             }
             const metric = (f) => nodes.map((n) => f(n) ?? NaN);
@@ -773,7 +773,7 @@ export const RULES = [
                     confidence: "confirmed_now",
                     summary: `${nodes[(ops?.hottest ?? mem?.hottest)].id} carries ${pct(ops?.ratio, 1)}x the mean traffic: ${what}`,
                     evidence,
-                    caveat: "the hottest shard sets the cluster's headroom, not the average. kv-audit cannot name a hot key from INFO; review the code for candidates",
+                    caveat: "the hottest shard sets the cluster's headroom, not the average. redis-audit cannot name a hot key from INFO; review the code for candidates",
                 };
             }
             return ok("load is spread evenly across shards", "confirmed_now", evidence);
@@ -812,7 +812,7 @@ export const RULES = [
                     confidence: "snapshot_only",
                     summary: `peak memory since restart was ${pct(peakPct, 0)}% of the limit over ${pct(days, 0)} days: possibly oversized (memory evidence only, low confidence)`,
                     evidence,
-                    caveat: "this uses one snapshot. It does not see peak CPU, network or connections, or any memory the service reserves for itself. Confirm with 14 days of metrics before resizing. kv-audit gives no dollar figure",
+                    caveat: "this uses one snapshot. It does not see peak CPU, network or connections, or any memory the service reserves for itself. Confirm with 14 days of metrics before resizing. redis-audit gives no dollar figure",
                 };
             }
             return ok("peak memory since restart does not suggest the instance is oversized", "snapshot_only", evidence);

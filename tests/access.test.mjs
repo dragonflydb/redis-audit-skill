@@ -1,6 +1,6 @@
 import { describe, expect, it } from "./test-expect.mjs";
-import { aclFor } from "../skills/kv-audit/doctor-access.mjs";
-import { ACCESS, accessView } from "../skills/kv-audit/doctor-access.mjs";
+import { aclFor } from "../skills/redis-audit/doctor-access.mjs";
+import { ACCESS, accessView } from "../skills/redis-audit/doctor-access.mjs";
 describe("doctor access", () => {
     it("covers every way teams run it, and says how far each path was tested", () => {
         expect(Object.keys(ACCESS)).toEqual(["self-hosted", "dragonfly", "prometheus", "redis-cloud", "upstash", "hosted-other", "sre-managed"]);

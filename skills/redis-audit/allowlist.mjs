@@ -1,5 +1,5 @@
 /**
- * The only commands kv-audit will ever put on a socket. Checked in RespClient.send()
+ * The only commands redis-audit will ever put on a socket. Checked in RespClient.send()
  * BEFORE any bytes are written. Everything not listed here is refused.
  *
  * Deliberately absent (each has a test):
@@ -121,7 +121,7 @@ export function checkCommand(args) {
             return deny(`${name.toUpperCase()} is not on the read-only allowlist`);
     }
 }
-/** Human-readable list for `kv-audit doctor commands`. */
+/** Human-readable list for `redis-audit doctor commands`. */
 export const COMMAND_PLAN = [
     { command: "AUTH <user> <password>", purpose: "authenticate (built from your credential source, never logged)" },
     { command: "PING", purpose: "reachability and client-side round trip time" },

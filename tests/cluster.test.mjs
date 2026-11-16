@@ -1,7 +1,7 @@
 import { describe, expect, it } from "./test-expect.mjs";
-import { parseShards } from "../skills/kv-audit/cluster.mjs";
-import { buildClusterSnapshot } from "../skills/kv-audit/build.mjs";
-import { evaluate } from "../skills/kv-audit/engine.mjs";
+import { parseShards } from "../skills/redis-audit/cluster.mjs";
+import { buildClusterSnapshot } from "../skills/redis-audit/build.mjs";
+import { evaluate } from "../skills/redis-audit/engine.mjs";
 import { MB, scenario } from "./test-helpers.mjs";
 const node = (o) => Object.entries(o).flat();
 const shard = (slots, nodes) => ["slots", slots, "nodes", nodes];

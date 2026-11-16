@@ -165,7 +165,7 @@ function keyNumbers(snap) {
     return out;
 }
 
-const region = (id, body) => ({ id, text: `<!-- kv-audit:begin ${id} -->\n${body}\n<!-- kv-audit:end ${id} -->` });
+const region = (id, body) => ({ id, text: `<!-- redis-audit:begin ${id} -->\n${body}\n<!-- redis-audit:end ${id} -->` });
 const ph = (id, instruction) => `<!-- AGENT:${id}: ${instruction} -->`;
 
 export function buildReport(snap, code, t = DEFAULT_THRESHOLDS) {
@@ -254,17 +254,17 @@ export function buildReport(snap, code, t = DEFAULT_THRESHOLDS) {
     }
     lines.push("## What to do next", "", ph("NEXT", "an ordered list of concrete fixes in plain words, most important first, each naming the check or the code row (C1, C2) it fixes. No jargon, no migration advice and no product comparison"), "");
     const manifest = Object.fromEntries(regions.map((r) => [r.id, sha(r.text)]));
-    lines.push(`<!-- kv-audit:manifest ${JSON.stringify(manifest)} -->`, "");
+    lines.push(`<!-- redis-audit:manifest ${JSON.stringify(manifest)} -->`, "");
     return { markdown: lines.join("\n"), overall, rows };
 }
 
-const REGION_RE = /<!-- kv-audit:begin (\S+) -->\n[\s\S]*?\n<!-- kv-audit:end \1 -->/g;
+const REGION_RE = /<!-- redis-audit:begin (\S+) -->\n[\s\S]*?\n<!-- redis-audit:end \1 -->/g;
 
 /** Mechanical check of a filled report. Returns a list of problems; empty means it is good. */
 export function checkReport(markdown) {
     const problems = [];
-    const m = /<!-- kv-audit:manifest (\{.*\}) -->/.exec(markdown);
-    if (!m) return ["the manifest comment is missing: this is not a kv-audit report, or the end of the file was cut off"];
+    const m = /<!-- redis-audit:manifest (\{.*\}) -->/.exec(markdown);
+    if (!m) return ["the manifest comment is missing: this is not a redis-audit report, or the end of the file was cut off"];
     let manifest;
     try { manifest = JSON.parse(m[1]); } catch { return ["the manifest comment is damaged"]; }
     const found = new Map();
@@ -279,7 +279,7 @@ export function checkReport(markdown) {
     const outside = markdown.replace(REGION_RE, "").replace(/<!--[\s\S]*?-->/g, "");
     for (const p of SECRET_PATTERNS) if (p.test(outside)) problems.push("the narrative text contains something that looks like a secret; remove it");
     const section = (title) => {
-        const m = new RegExp(`## ${title}\\n([\\s\\S]*?)(?=\\n## |<!-- kv-audit:manifest)`).exec(markdown);
+        const m = new RegExp(`## ${title}\\n([\\s\\S]*?)(?=\\n## |<!-- redis-audit:manifest)`).exec(markdown);
         return (m?.[1] ?? "").replace(/<!--[\s\S]*?-->/g, "").trim();
     };
     if (section("Summary").length < 20) problems.push("the Summary is empty or too short");
@@ -292,11 +292,11 @@ const FLAGS = {
     code: { type: "string", desc: "a JSON file of code findings: [{severity: high|medium|low, title, where, fix, pattern?, pairs_with?}]" },
     check: { type: "boolean", desc: "check a filled report instead of generating one: locked blocks unchanged, placeholders filled, no secrets" },
 };
-const help = () => `kv-audit report: build a health report (markdown) from a snapshot, with a scorecard, then check it after the agent fills the text.
+const help = () => `redis-audit report: build a health report (markdown) from a snapshot, with a scorecard, then check it after the agent fills the text.
 
 usage:
-  kv-audit report <snapshot.json> [--code <code-findings.json>] [--out <file>]
-  kv-audit report --check <report.md>
+  redis-audit report <snapshot.json> [--code <code-findings.json>] [--out <file>]
+  redis-audit report --check <report.md>
 
 The script writes the header, key numbers, scorecard and findings (locked with a hash). The agent fills only the AGENT placeholders.
 Code findings come from a JSON file so they are scored by the same rules.
@@ -308,7 +308,7 @@ export function reportCommand(args) {
     if (wantsHelp(args)) { process.stdout.write(help()); return {}; }
     const { flags, positionals } = parseFlags("report", args, FLAGS, 1);
     const path = positionals[0];
-    if (!path) throw new AxiError(flags.check ? "a report file is required" : "a snapshot file is required", "VALIDATION_ERROR", ["kv-audit report <snapshot.json>", "kv-audit report --check <report.md>"]);
+    if (!path) throw new AxiError(flags.check ? "a report file is required" : "a snapshot file is required", "VALIDATION_ERROR", ["redis-audit report <snapshot.json>", "redis-audit report --check <report.md>"]);
     if (flags.check) {
         let text;
         try { text = readFileSync(path, "utf8"); } catch { throw new AxiError("could not read that report file", "BAD_REPORT"); }
@@ -317,8 +317,8 @@ export function reportCommand(args) {
         return { report: path, check: "ok: locked blocks unchanged, placeholders filled, no secrets found" };
     }
     let snap;
-    try { snap = JSON.parse(readFileSync(path, "utf8")); } catch { throw new AxiError("could not read that file as a kv-audit snapshot", "BAD_SNAPSHOT", ["collect one with `kv-audit doctor`"]); }
-    if (snap.schema !== SCHEMA) throw new AxiError(`not a ${SCHEMA} file`, "BAD_SNAPSHOT", ["collect one with `kv-audit doctor`"]);
+    try { snap = JSON.parse(readFileSync(path, "utf8")); } catch { throw new AxiError("could not read that file as a redis-audit snapshot", "BAD_SNAPSHOT", ["collect one with `redis-audit doctor`"]); }
+    if (snap.schema !== SCHEMA) throw new AxiError(`not a ${SCHEMA} file`, "BAD_SNAPSHOT", ["collect one with `redis-audit doctor`"]);
     let code;
     if (flags.code) {
         let text;
@@ -333,12 +333,12 @@ export function reportCommand(args) {
     else {
         // No path given: a private, randomly named folder (mode 0700) and exclusive creation, so a pre-made symlink in the shared temp folder cannot make this
         // write somewhere else, and two reports never overwrite each other.
-        out = join(mkdtempSync(join(tmpdir(), "kv-audit-report-")), "report.md");
+        out = join(mkdtempSync(join(tmpdir(), "redis-audit-report-")), "report.md");
         writeFileSync(out, markdown, { flag: "wx", mode: 0o600 });
     }
     return {
         report: out,
         overall: overall.score === null ? "not scored" : `${overall.score} / 100 (scored on ${overall.scored} of ${overall.total} areas)`,
-        next: ["fill each <!-- AGENT:... --> placeholder with plain text, do not edit anything else", `then run: kv-audit report --check ${out}`],
+        next: ["fill each <!-- AGENT:... --> placeholder with plain text, do not edit anything else", `then run: redis-audit report --check ${out}`],
     };
 }

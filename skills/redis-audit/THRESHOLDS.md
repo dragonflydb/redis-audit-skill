@@ -2,16 +2,16 @@
 
 Every rule (`catalog.mjs`, `cloud.mjs`, `headroom.mjs`) cites sources by name (`sources.mjs`). This file records the reasoning, the
 pitfalls the rules guard against, and what is still unverified. Rules marked
-`heuristic` are kv-audit's own choice and are configurable (`--thresholds`); `sourced` rules use a vendor number or a widely used alert rule.
+`heuristic` are redis-audit's own choice and are configurable (`--thresholds`); `sourced` rules use a vendor number or a widely used alert rule.
 
 ## Method
 
 - **Rates come from two reads** of `INFO ALL` (default 60 s apart). Counters in INFO are cumulative since start or `CONFIG RESETSTAT`, so a single read only gives a lifetime average.
 - **`instantaneous_*` fields are a ~1.6 s moving average** (16 samples at 100 ms in `serverCron`), never a window rate: display only.
 - **Main-thread CPU** (`used_cpu_*_main_thread`) is used where present because command execution is single-threaded and
-  io-threads hide saturation in process-wide CPU. Redis emits these only where `RUSAGE_THREAD` exists (Linux; read from `server.c`). Verified present on Redis 7.4; absent on Redis 6.2, where kv-audit
+  io-threads hide saturation in process-wide CPU. Redis emits these only where `RUSAGE_THREAD` exists (Linux; read from `server.c`). Verified present on Redis 7.4; absent on Redis 6.2, where redis-audit
   falls back to process CPU and says so.
-- **A service that reports every CPU counter as `0.00` has not reported CPU.** Redis Cloud does this (observed on a free-tier database); kv-audit treats all-zero lifetime counters on a server that has been up for a minute as "not reported", never as idle.
+- **A service that reports every CPU counter as `0.00` has not reported CPU.** Redis Cloud does this (observed on a free-tier database); redis-audit treats all-zero lifetime counters on a server that has been up for a minute as "not reported", never as idle.
 - **`CONFIG GET` is never required**: some hosted services block or empty it. `maxmemory`, `maxmemory_policy` and `maxclients` come from INFO.
 - **A command that is blocked or missing is `unsupported`, never zero.** An empty `LATENCY LATEST` is not evidence of low latency (the monitor is off by default).
 
@@ -39,7 +39,7 @@ pitfalls the rules guard against, and what is still unverified. Rules marked
 | CROSSSLOT | Δerrorstat CROSSSLOT/MOVED/ASK > 0 | sourced | redis.io anti-patterns |
 | CLUSTER-SKEW | max/mean of traffic or data across primaries > 1.5, when mean load is at least 100 ops/s (`--all-nodes`) | heuristic | no vendor publishes a number; names whether it looks like a hot key (traffic skew) or uneven slots/big keys |
 | CLOUD-MEM / CLOUD-EVICTIONS / CLOUD-CPU / CLOUD-REPL-LAG | Prometheus history (`--cloud prometheus`): memory > 90%, any evictions, engine CPU 65/90% | sourced/heuristic | awesome-prometheus-alerts; Datadog |
-| OVERSIZED | with history: 14 days, peak memory < 30%, engine CPU < 30%, no evictions; without history: uptime ≥ 14 d and peak < 30% of maxmemory and CPU < 65%; always `info` and always "check the next size down yourself", because kv-audit does not know a deployment's plan sizes | heuristic | product choice: no vendor publishes a downsizing threshold |
+| OVERSIZED | with history: 14 days, peak memory < 30%, engine CPU < 30%, no evictions; without history: uptime ≥ 14 d and peak < 30% of maxmemory and CPU < 65%; always `info` and always "check the next size down yourself", because redis-audit does not know a deployment's plan sizes | heuristic | product choice: no vendor publishes a downsizing threshold |
 | HEADROOM | resource with the smallest "fits_x" (100 / used%) breaks first; network is marked not measured | sourced | per-resource guidance from the sources above; Redis admin docs |
 
 ## Pitfalls the rules guard against
@@ -53,7 +53,7 @@ pitfalls the rules guard against, and what is still unverified. Rules marked
 - **A single-read file cannot show rates.** Rate rules return `insufficient_data` instead of "nothing happened".
 - **Replicas look idle by design**; they are not judged oversized on their own.
 - **Cluster mode**: each shard has its own limits and the hottest shard sets headroom. Use `--all-nodes` to read every primary.
-- **A hosted service's INFO can mislead.** Redis Cloud reports CPU as `0.00` and no `maxmemory`; Upstash reports `used_memory:0` and a fixed `maxmemory`. kv-audit reads each service's own fields instead (see `provider-metrics.md`).
+- **A hosted service's INFO can mislead.** Redis Cloud reports CPU as `0.00` and no `maxmemory`; Upstash reports `used_memory:0` and a fixed `maxmemory`. redis-audit reads each service's own fields instead (see `provider-metrics.md`).
 
 ## Verified on real servers (Docker)
 
@@ -73,15 +73,15 @@ Agent behaviour: the skill was run by independent agents on fixture repos and sn
 ## Resolved since the first research pass
 
 - **Node TLS `servername`**: confirmed by test. With a CA and `servername`, Node verifies against that name even when connecting to 127.0.0.1;
-  without it, verification against an IP fails. `servername` must not be an IP (Node docs), so kv-audit omits it for IP hosts.
-- **`*_main_thread` CPU fields**: present on Redis 7.4, absent on Redis 6.2 (kv-audit falls back to process CPU and says so).
+  without it, verification against an IP fails. `servername` must not be an IP (Node docs), so redis-audit omits it for IP hosts.
+- **`*_main_thread` CPU fields**: present on Redis 7.4, absent on Redis 6.2 (redis-audit falls back to process CPU and says so).
 
 ## Still unverified (do not rely on)
 
-- **Redis Cloud Pro's endpoint on a real subscription**: the series and labels come from the queries in Redis's own Grafana dashboards, not from a live endpoint. Whether the CPU series carries the `redis` shard label is not confirmed (kv-audit shares a database-level series out over the primaries and says so).
+- **Redis Cloud Pro's endpoint on a real subscription**: the series and labels come from the queries in Redis's own Grafana dashboards, not from a live endpoint. Whether the CPU series carries the `redis` shard label is not confirmed (redis-audit shares a database-level series out over the primaries and says so).
 - **Mimir, Thanos, VictoriaMetrics, Grafana Cloud**: auth forms, base URLs and query limits are tested only against a fake of the query API.
 - **Upstash plan fields**: `max_data_size` is read as the plan's data limit because it pairs with `total_data_size`; Upstash's docs were not found to say so.
-- **Sentinel over TLS**: not stated in the Redis docs read; kv-audit reuses the TLS flags and this is untested.
+- **Sentinel over TLS**: not stated in the Redis docs read; redis-audit reuses the TLS flags and this is untested.
 
 ## Dragonfly compatibility
 
@@ -90,7 +90,7 @@ Items the docs do not state (Sentinel, Redis RDB import, cross-slot behaviour,..
 
 ## Health report scoring
 
-The scorecard in `kv-audit report` is computed, not judged. Each area starts at 100 and loses points for each distinct firing rule in it: 40 for high, 20 for warn, 5 for info (`score_deduct_*` in `thresholds.mjs`).
+The scorecard in `redis-audit report` is computed, not judged. Each area starts at 100 and loses points for each distinct firing rule in it: 40 for high, 20 for warn, 5 for info (`score_deduct_*` in `thresholds.mjs`).
 The code review row loses 30, 15 and 5 for high, medium and low code findings (`code_deduct_*`). The same rule seen on several nodes counts once. An area with no measured rule is `n/a` and is left out of the
 overall score, which is the mean of the scored areas; the report states how many areas it covers. These weights are heuristic: they are cache-audit's own choice, not a published standard, and the report says so.
 The report shows severities as High, Medium and Low (a "warn" finding is Medium, an "info" finding is Low), and rows at Medium or above are in bold. Each check also has a plain-English name and meaning in `report-text.mjs`. The Dragonfly rule is not part of any area.

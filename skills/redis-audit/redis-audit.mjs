@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Entry point. Run it with: node skills/kv-audit/kv-audit.mjs <command>   (needs Node 22 or newer, nothing else)
+// Entry point. Run it with: node skills/redis-audit/redis-audit.mjs <command>   (needs Node 22 or newer, nothing else)
 // A bare --version is answered without loading the rest of the code.
 import { VERSION } from "./version.mjs";
 

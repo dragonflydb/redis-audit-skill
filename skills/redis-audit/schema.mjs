@@ -1,4 +1,4 @@
-export const SCHEMA = "kv-audit.snapshot/v1";
+export const SCHEMA = "redis-audit.snapshot/v1";
 export const MEMORY_FIELDS = [
     "used_memory",
     "used_memory_rss",

@@ -77,7 +77,7 @@ export function scrapeText(url, o = {}) {
             const cert = /CERT|SELF_SIGNED|UNABLE_TO_VERIFY/i.test(e.code ?? "");
             reject(new CollectError(cert ? "the Prometheus endpoint's certificate was not accepted" : e.code === "TIMEOUT" ? "the Prometheus endpoint timed out" : "could not reach the Prometheus endpoint", cert ? "PROM_TLS" : "PROM_UNREACHABLE", cert
                 ? ["add --tls-insecure to skip certificate verification for this run (recorded in the snapshot)"]
-                : ["this address only answers from a network peered with the Redis Cloud subscription (VPC peering, Private Service Connect, Transit Gateway or PrivateLink): run kv-audit from a host there"]));
+                : ["this address only answers from a network peered with the Redis Cloud subscription (VPC peering, Private Service Connect, Transit Gateway or PrivateLink): run redis-audit from a host there"]));
         });
         req.end();
     });
