@@ -3,7 +3,7 @@ name: redis-audit
 description: Read-only code review and health check for Redis, Valkey, and Dragonfly (self-hosted, Redis Cloud, Upstash, or scraped by Prometheus), using a bundled script. Use when reviewing caching, queues, sessions, streams, or persistent data; investigating TTLs, connections, timeouts, slow commands, memory, evictions, or capacity; checking audit access; or evaluating Dragonfly compatibility. Not for implementing features, running database commands for the user, or administering or migrating a datastore.
 ---
 
-# Key-Value Audit
+# Redis Audit
 
 You run the whole audit with one script, `redis-audit.mjs`, that sits next to this file (written `redis-audit` below). The person never names a step, a command or a flag: you choose them.
 Ask only for what you cannot find yourself, one short question at a time.
