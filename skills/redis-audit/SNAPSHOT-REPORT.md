@@ -1,4 +1,4 @@
-# Reading a Key-Value Audit snapshot
+# Reading a Redis Audit snapshot
 
 Explain a `redis-audit` snapshot. The CLI (`redis-audit doctor`) already computed every verdict deterministically; you present
 them with their evidence and caveats. You do not add verdicts, and you do not invent numbers.

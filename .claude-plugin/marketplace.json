@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "redis-audit",
+  "owner": {
+    "name": "Dragonfly",
+    "url": "https://github.com/dragonflydb"
+  },
+  "description": "Install the Redis Audit skill as a Claude plugin.",
+  "plugins": [
+    {
+      "name": "redis-audit",
+      "source": "./",
+      "description": "Read-only code review and health check for Redis, Valkey, and Dragonfly.",
+      "license": "Apache-2.0",
+      "keywords": ["redis", "valkey", "dragonfly", "audit", "caching", "performance"]
+    }
+  ]
+}
