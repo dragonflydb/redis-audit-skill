@@ -1,2 +1,3 @@
 redis-audit-snapshot-*.json
 *.log
+.claude

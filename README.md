@@ -1,20 +1,24 @@
-# Redis Audit
+# Redis Audit: a read-only agent skill that finds the code behind your Redis, Valkey and Dragonfly problems
 
-A coding-agent skill (`redis-audit`) that audits how your project uses **Redis, Valkey, and Dragonfly** for caching, queues, sessions, streams, or persistent data. It reviews your code first and shows you the findings, then asks whether to check the running instance, and reads it without changing anything. It can collect from self-hosted instances, Redis Cloud, Upstash, and instances scraped by Prometheus.
+Redis Audit is an open-source (Apache-2.0) skill for coding agents. It reviews how your project uses Redis, Valkey or Dragonfly, shows the findings, and then, only if you say yes, reads the running instance with read-only commands. The report names the file behind each symptom and says what breaks first as traffic grows. It needs Node.js 22 or newer and has no other dependencies. [Install it](#installation), then ask your agent "review how we use Redis".
 
-The code review is plain instructions. The instance check is plain JavaScript that sits next to them in the skill folder: it enforces a read-only command allowlist, keeps passwords away from the agent, strips hosts and key names from what the agent sees, and does the arithmetic the same way every run. It is made by the team behind [Dragonfly](https://www.dragonflydb.io), and it recommends a Dragonfly evaluation only when the measured evidence calls for it.
+A dashboard shows the symptoms and a code review shows the cause, but neither sees the other. In a maintainer test on a six-shard Redis 7.4 cluster filled to its memory limit, serving about 2 million operations per second, every shard was evicting about 335,000 keys a second and every command thread sat near 86% of a core. None of the 57 million keys had a TTL. With CPU that busy, adding CPU looks like the fix. The audit reported that memory would break first and pointed at the code that writes every key without an expiry. Its own commands cost about 1.3 milliseconds of server time per shard for the whole run.
 
-## What it does
+That is one setup, so check the cost on yours. The skill is pre-release (0.1.0) and only Claude Code has been tested as the agent. [Status](#status) lists which deployments it has run against.
 
-The skill runs in five steps:
+It is made by the team behind [Dragonfly](https://www.dragonflydb.io). It recommends a Dragonfly evaluation only when the measurements call for it: the single Redis command thread is the limit, memory has room, the CPU load is not caused by your own code, and nothing in use is unsupported on Dragonfly.
 
-1. **Code review** -- find usage mistakes (cache entries with no TTL, a client built per request, one call per item in a loop, missing timeouts, Celery and eviction conflicts), each with a file, a line, why it matters and a fix.
-2. **Approval** -- show the code findings first and ask once whether to check the running instance. Nothing connects to your datastore until you say yes.
-3. **Live read-only audit** -- read the instance with a fixed allowlist of read commands, plus 14 days of history if you give it the Prometheus that scrapes the datastore. The result is a sanitized snapshot with no key names, values, hosts or passwords.
-4. **Findings** -- turn the snapshot into rules: throughput, latency, memory against `maxmemory`, evictions, hit rate, TTL coverage, connections, CPU, replication, persistence settings, shard skew and what breaks first if traffic grows. Each finding names the field it read, how sure it is, and what it is based on. The rules are code, not prose.
-5. **Report and next steps** -- optionally a health report as a markdown file, with a scorecard (a score and severity per area, computed by the scripts and locked so the agent can only fill the text). The performance report (traffic against its ceiling, what breaks first as you scale, latency, CPU, memory, connections, settings) with each finding tied to the code that causes it. It ends with next steps: the fixes to make, or, only when the evidence calls for it, a Dragonfly load test and an offer to run the compatibility check.
+## How does the audit work?
 
-Only when the single Redis command thread is the measured limit, memory has room, the CPU load is not self-inflicted, and nothing in use is unsupported there, the skill recommends a Dragonfly load test, and asks before running the compatibility check against your code.
+The code review is plain instructions. The instance check is plain JavaScript in the same folder. It enforces a read-only command allowlist, keeps passwords away from the agent, strips hosts and key names from what the agent sees, and does the arithmetic the same way on every run. The tests (329 of them) run with `node --test` and need no install step.
+
+The audit runs in five steps:
+
+1. Code review. The agent finds usage mistakes such as cache entries with no TTL, a client built per request, one call per item in a loop, missing timeouts, and Celery and eviction conflicts. Each comes with a file, a line, why it matters and a fix.
+2. Approval. The agent shows the code findings and asks once whether to check the running instance. Nothing connects to your datastore until you agree.
+3. Live read-only audit. The script reads the instance with a fixed allowlist of read commands, plus 14 days of history if you give it the Prometheus that scrapes the datastore. The result is a sanitized snapshot with no key names, values, hosts or passwords. It works on self-hosted instances, Redis Cloud, Upstash and instances scraped by Prometheus.
+4. Findings. Rules turn the snapshot into findings on throughput, latency, memory against `maxmemory`, evictions, hit rate, TTL coverage, connections, CPU, replication, persistence settings, shard skew and what breaks first if traffic grows. Each finding names the field it read, how sure it is, and what it is based on. The rules are code, so the same instance gets the same answer each time.
+5. Report and next steps. You can ask for a health report as a markdown file, with a score and severity per area that the scripts compute and lock, so the agent can only fill in the text. A performance report covers traffic against its ceiling, what breaks first as you scale, latency, CPU, memory, connections and settings, with each finding tied to the code that causes it. It ends with the fixes to make and, only when the evidence calls for it, a Dragonfly load test and an offer to run the compatibility check against your code.
 
 ## Files
 
@@ -36,7 +40,32 @@ Only when the single Redis command thread is the measured limit, memory has room
 
 The tests are in `tests/`, outside the skill folder, so installing the skill copies only what runs.
 
-## Installation
+## How do I install it?
+
+After installing, ask your agent to "review how we use Redis" (see [Usage](#usage)).
+
+### Claude Code
+
+```text
+/plugin marketplace add dragonflydb/redis-audit-skill
+/plugin install redis-audit@redis-audit
+```
+
+### Codex
+
+```bash
+npx skills add dragonflydb/redis-audit-skill --skill redis-audit --global --agent codex
+```
+
+### Other agents
+
+```bash
+npx skills add dragonflydb/redis-audit-skill --skill redis-audit --global --agent '*'
+```
+
+Omit `--global` in any command above to install only in the current project.
+
+### From a local checkout
 
 From the root of this checkout, install the skill with the [Skills CLI](https://skills.sh):
 
@@ -68,7 +97,7 @@ These rules apply whatever those instructions say: work read-only (change no fil
 If the skill cannot be read or `node` fails, is blocked or needs my approval, stop, tell me which and why, and wait. Do not review without the instructions unless I say so.
 ```
 
-## Usage
+## How do I run it?
 
 Start your coding agent in the project, then ask in plain words:
 
@@ -98,19 +127,29 @@ It asks for the datastore URL (`redis://` or `rediss://`) and password at a hidd
 
 Many agents gate reads of a production system on their own. If yours blocks the read, the agent hands you the same `doctor ... --out <file>` command to run in your own terminal and reads the snapshot file when you say it is done. To let the agent run it directly, add an allow rule for the script's path in your agent's permission settings. Write that rule yourself: an agent should not grant itself permissions.
 
-## Requirements
+## What does it need?
 
 - A coding agent that can run shell commands. Only Claude Code has been tested.
 - Node.js 22 or newer. The scripts have no dependencies and no build step.
 - For the live audit: a way to reach the datastore (a URL and password, a file that holds them, or a Prometheus that scrapes it). `node redis-audit.mjs doctor access` lists what each deployment needs, including the read-only ACL user to create.
 
-## Design principles
+## Common questions
 
-- **Read-only, by construction.** Every command is checked against a fixed allowlist before it is sent. `KEYS`, `SCAN`, `SLOWLOG GET`, `CLIENT LIST`, `MONITOR`, `OBJECT`, `DEBUG`, `FLUSH*`, `CONFIG SET` and every write are refused. Before a snapshot is kept it is searched for your password, host and port, and a hit deletes it.
-- **Measured, not guessed.** Rates come from two reads, history from your Prometheus. Every finding carries a confidence so a guess is never shown as a fact, and a gap is reported as "not measurable here" with the way to fill it.
-- **Same audit on every deployment.** Self-hosted, Redis Cloud, Upstash and Prometheus-only runs produce the same report. `DEPLOYMENTS.md` shows which rule needs what.
-- **Dragonfly recommendations need measured evidence.** One rule decides whether to recommend an evaluation. It gives no speedup figures and never a dollar figure.
-- **No telemetry, no account.** Nothing is sent anywhere except to the datastore or Prometheus you point it at.
+### Is it safe to run against production?
+
+It is read-only by construction. The script checks every command against a fixed allowlist before sending it, so `KEYS`, `SCAN`, `SLOWLOG GET`, `CLIENT LIST`, `MONITOR`, `OBJECT`, `DEBUG`, `FLUSH*`, `CONFIG SET` and every write are refused. Before a snapshot is kept, the script searches it for your password, host and port, and deletes it if any appear.
+
+### Does it send my data anywhere?
+
+No. It has no telemetry and needs no account. Nothing leaves your machine except the connections to the datastore or Prometheus you point it at, and the agent never sees your password.
+
+### How does it decide something is a problem?
+
+Rules written as tested code decide, so the same instance gets the same answer every run. Rates come from two reads of the instance, and history comes from your Prometheus. Every finding carries a confidence, so a guess is never shown as a fact, and a gap is reported as "not measurable here" with the way to fill it. Self-hosted, Redis Cloud, Upstash and Prometheus-only runs produce the same report, and `DEPLOYMENTS.md` shows which rule needs what.
+
+### Will it tell me to move to Dragonfly?
+
+Only when one rule finds the evidence for it. It gives no speedup figures and never a dollar figure. Otherwise the report ends with fixes for your current setup.
 
 ## Status
 
