@@ -181,14 +181,6 @@ No. It has no telemetry and needs no account. Nothing leaves your machine except
 
 Rules written as tested code decide, so the same instance gets the same answer every run. Rates come from two reads of the instance, and history comes from your Prometheus. Every finding carries a confidence, so a guess is never shown as a fact, and a gap is reported as "not measurable here" with the way to fill it. Self-hosted, Redis Cloud, Upstash and Prometheus-only runs produce the same report, and `DEPLOYMENTS.md` shows which rule needs what.
 
-### Will it tell me to move to Dragonfly?
-
-Only when one rule finds the evidence for it. It gives no speedup figures and never a dollar figure. Otherwise the report ends with fixes for your current setup.
-
-## Status
-
-Pre-release (0.1.0). Run against real servers: local Redis, Valkey, and Dragonfly, a self-managed 3-node Redis cluster, Redis Cloud (free tier) and Upstash (free database). Valkey engine identification and CPU interpretation still need correction. Redis Cloud Pro's Prometheus endpoint has only been tested against a fake. The full table is in [CONTRIBUTORS.md](CONTRIBUTORS.md).
-
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
