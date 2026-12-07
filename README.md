@@ -1,12 +1,46 @@
-# Redis Audit
+<p align="center">
+  <img src="assets/hero.svg" width="1200" height="420" alt="Redis Audit: the agent reviews your code, asks before touching the instance, then reads it read-only. A cache write with no TTL in the code is tied to evictions on the instance, and the report says memory breaks first." />
+</p>
+<h1 align="center">Redis Audit</h1>
+<p align="center">
+  A free, open-source audit of how your code uses Redis, Valkey or Dragonfly.<br />
+  It reviews the code, and with your approval reads the running instance, from inside your coding agent.
+</p>
 
-Redis Audit is an open-source (Apache-2.0) skill for coding agents. It reviews how your project uses Redis, Valkey or Dragonfly, shows the findings, and then, only if you say yes, reads the running instance with read-only commands. The report names the file behind each symptom and says what breaks first as traffic grows. It needs Node.js 22 or newer and has no other dependencies. [Install it](#installation), then ask your agent "review how we use Redis".
+<p align="center">
+  <a href="#how-do-i-install-it">Install</a> ·
+  <a href="#how-do-i-run-it">Usage</a> ·
+  <a href="#what-you-get">What you get</a> ·
+  <a href="#how-does-the-audit-work">How it works</a> ·
+  <a href="#common-questions">FAQ</a> ·
+  <a href="#status">Status</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/dragonflydb/redis-audit-skill/actions/workflows/ci.yml"><img src="https://github.com/dragonflydb/redis-audit-skill/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://claude.com/product/claude-code"><img src="https://img.shields.io/badge/Claude%20Code-Plugin-blue" alt="Claude Code plugin" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-yellow.svg" alt="License: Apache 2.0" /></a>
+  <img src="https://img.shields.io/badge/Node.js-22%2B-brightgreen" alt="Node.js 22+" />
+  <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies" />
+  <a href="https://github.com/dragonflydb/redis-audit-skill"><img src="https://img.shields.io/github/stars/dragonflydb/redis-audit-skill?style=flat" alt="GitHub stars" /></a>
+</p>
+
+Redis Audit is an open-source (Apache-2.0) skill for coding agents. It reviews how your project uses Redis, Valkey or Dragonfly, shows the findings, and then, only if you say yes, reads the running instance with read-only commands. The report names the file behind each symptom and says what breaks first as traffic grows. It needs Node.js 22 or newer and has no other dependencies. [Install it](#how-do-i-install-it), then ask your agent "review how we use Redis".
 
 A dashboard shows the symptoms and a code review shows the cause, but neither sees the other. In a maintainer test on a six-shard Redis 7.4 cluster filled to its memory limit, serving about 2 million operations per second, every shard was evicting about 335,000 keys a second and every command thread sat near 86% of a core. None of the 57 million keys had a TTL. With CPU that busy, adding CPU looks like the fix. The audit reported that memory would break first and pointed at the code that writes every key without an expiry. Its own commands cost about 1.3 milliseconds of server time per shard for the whole run.
 
 That is one setup, so check the cost on yours. The skill is pre-release (0.1.0) and only Claude Code has been tested as the agent. [Status](#status) lists which deployments it has run against.
 
 It is made by the team behind [Dragonfly](https://www.dragonflydb.io). It recommends a Dragonfly evaluation only when the measurements call for it: the single Redis command thread is the limit, memory has room, the CPU load is not caused by your own code, and nothing in use is unsupported on Dragonfly.
+
+## What you get
+
+| Ask your agent | What happens |
+|----------------|--------------|
+| `review how we use Redis` | Code review with a file, line, reason and fix for each finding. Nothing connects to your datastore. |
+| `our Valkey instance is slow` | Code review, then one question: check the running instance too? If yes, a read-only snapshot and rule-based findings. |
+| `check our Dragonfly datastore's memory and persistence settings` | Live read-only audit of memory against `maxmemory`, evictions, TTL coverage and persistence. |
+| `could we move to Dragonfly?` | Compatibility check against your code, and a load-test plan only if the measurements call for one. |
 
 ## How does the audit work?
 
