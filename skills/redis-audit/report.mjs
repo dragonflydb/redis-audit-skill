@@ -23,7 +23,7 @@ export const AREAS = [
     { id: "latency", title: "Latency", rules: ["LAT-COMMANDS", "LAT-MEAN", "LAT-SLOWLOG", "LAT-FORK", "EXPIRE-BACKLOG", "LUA-RISK", "CLOUD-LATENCY"] },
     { id: "connections", title: "Connections", rules: ["CONN-NEAR-MAX", "CONN-CHURN", "CLOUD-CONN"] },
     { id: "replication", title: "Replication and shards", rules: ["REPL-LAG", "CLUSTER-SKEW", "CROSSSLOT", "CLOUD-REPL-LAG", "CLOUD-SKEW"] },
-    { id: "settings", title: "Settings", rules: ["PERSIST-CFG", "FORK-HEADROOM", "CELERY-BROKER"] },
+    { id: "settings", title: "Settings", rules: ["PERSIST-CFG", "FORK-HEADROOM", "CELERY-BROKER", "SIDEKIQ-QUEUES"] },
     { id: "headroom", title: "Headroom as traffic grows", rules: ["HEADROOM"] },
 ];
 const EXCLUDED = new Set(["DF-FIT"]);

@@ -14,6 +14,14 @@ export const CONFIG_SETTINGS = [
 ];
 /** Celery's default queue name and its bookkeeping keys: only their sizes are read (LLEN/ZCARD/HLEN), never their contents. */
 export const BROKER_KEYS = { celery_queue: ["LLEN", "celery"], unacked_index: ["ZCARD", "unacked_index"], unacked: ["HLEN", "unacked"] };
+/**
+ * Sidekiq's default (unnamespaced) keys: the `queues` set names the queues, each queue is the list `queue:<name>`, and retry, schedule and dead
+ * are sorted sets. Queue names are read to build LLEN and then dropped: only counts and sizes are kept. At most SIDEKIQ_MAX_QUEUES are read.
+ */
+export const SIDEKIQ_QUEUE_SET = ["SMEMBERS", "queues"];
+export const SIDEKIQ_SETS = { retry: ["ZCARD", "retry"], schedule: ["ZCARD", "schedule"], dead: ["ZCARD", "dead"] };
+export const SIDEKIQ_MAX_QUEUES = 20;
+export const SIDEKIQ_QUEUE_NAME = /^[A-Za-z0-9_.:-]{1,128}$/;
 
 const idk = (summary, extra = {}) => ({ status: "insufficient_data", confidence: "snapshot_only", summary, ...extra });
 const ok = (summary, confidence = "confirmed_now", evidence) => ({ status: "ok", confidence, summary, evidence });
@@ -132,6 +140,42 @@ export const INSTANCE_RULES = [
                 };
             }
             return ok("a Celery queue exists and eviction is off", "confirmed_now", { ...b, policy: p || "unknown" });
+        },
+    },
+    {
+        id: "SIDEKIQ-QUEUES",
+        title: "Sidekiq queue backlog, retries and dead jobs",
+        basis: "sourced",
+        sources: [SRC.sidekiqDocs, SRC.evictionDocs],
+        evaluate(c) {
+            // Sidekiq does not support Redis Cluster, and the collector does not read its keys there (same reason as CELERY-BROKER).
+            if (c.node.t1.cluster_enabled) return ok("does not apply: Sidekiq does not run on Redis Cluster, so its queue keys are not read", "snapshot_only");
+            const s0 = c.node.extras.t0?.sidekiq;
+            const s = c.node.extras.t1?.sidekiq ?? s0;
+            if (!s) return idk("Sidekiq queue sizes were not read (an offline file, or the user is not allowed to read them)");
+            const partial = s.queues_read < s.queues ? ` (sizes of ${s.queues_read} of ${s.queues} queues read)` : "";
+            const seen = s.queues > 0 || s.retry > 0 || s.schedule > 0 || s.dead > 0;
+            if (!seen) return ok("no Sidekiq queues or job sets seen (only the default, unnamespaced keys are checked)", "confirmed_now", s);
+            const died = s0 && s !== s0 ? s.dead - s0.dead : 0;
+            const evidence = { ...s, dead_added_in_window: s0 && s !== s0 ? died : undefined, policy: policy(c) || "unknown" };
+            const p = policy(c);
+            // Dragonfly has its own cache mode instead of maxmemory-policy, so only the sizes are judged there.
+            if (!notApplicable(c) && p && p !== "noeviction") {
+                return {
+                    status: "firing", severity: "high", confidence: "confirmed_now", summary: `Sidekiq queue keys exist and the policy is ${p}: queued jobs can be evicted${partial}`, evidence,
+                    caveat: "Sidekiq warns at boot unless maxmemory-policy is noeviction, because an evicted queue or set loses jobs silently. Use noeviction, or a separate instance from the cache",
+                };
+            }
+            const caveat = "only the default keys are read (a redis-namespace prefix is not); sizes are one moment, so compare with a later run before acting. Sidekiq keeps at most 10,000 dead jobs for 6 months by default and drops the oldest after that";
+            if (died > 0)
+                return { status: "firing", severity: "warn", confidence: "confirmed_now", summary: `${died} jobs died during the ${Math.round(c.window_s ?? 0)}s sample (dead set now ${s.dead})${partial}`, evidence, caveat };
+            if (s.dead >= (c.t.sidekiq_dead_near_cap_pct / 100) * 10_000)
+                return { status: "firing", severity: "warn", confidence: "confirmed_now", summary: `the dead set holds ${s.dead} jobs, near Sidekiq's default cap of 10000: older dead jobs are being dropped${partial}`, evidence, caveat };
+            if (s.enqueued >= c.t.sidekiq_backlog_jobs)
+                return { status: "firing", severity: "warn", confidence: "snapshot_only", summary: `${s.enqueued} jobs are waiting across ${s.queues_read} queues (largest ${s.largest_queue})${partial}`, evidence, caveat: `the backlog threshold is redis-audit's own; a backlog is normal right after a burst. ${caveat}` };
+            if (s.retry >= c.t.sidekiq_retry_jobs)
+                return { status: "firing", severity: "info", confidence: "snapshot_only", summary: `${s.retry} jobs are waiting to retry${partial}`, evidence, caveat: `the retry threshold is redis-audit's own. ${caveat}` };
+            return ok(`Sidekiq queues look healthy: ${s.enqueued} waiting, ${s.retry} retrying, ${s.dead} dead${partial}`, "confirmed_now", evidence);
         },
     },
 ];

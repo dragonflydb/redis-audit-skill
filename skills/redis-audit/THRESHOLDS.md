@@ -40,6 +40,7 @@ pitfalls the rules guard against, and what is still unverified. Rules marked
 | CLUSTER-SKEW | max/mean of traffic or data across primaries > 1.5, when mean load is at least 100 ops/s (`--all-nodes`) | heuristic | no vendor publishes a number; names whether it looks like a hot key (traffic skew) or uneven slots/big keys |
 | CLOUD-MEM / CLOUD-EVICTIONS / CLOUD-CPU / CLOUD-REPL-LAG | Prometheus history (`--cloud prometheus`): memory > 90%, any evictions, engine CPU 65/90% | sourced/heuristic | awesome-prometheus-alerts; Datadog |
 | OVERSIZED | with history: 14 days, peak memory < 30%, engine CPU < 30%, no evictions; without history: uptime ≥ 14 d and peak < 30% of maxmemory and CPU < 65%; always `info` and always "check the next size down yourself", because redis-audit does not know a deployment's plan sizes | heuristic | product choice: no vendor publishes a downsizing threshold |
+| SIDEKIQ-QUEUES | queue keys under an evicting policy (high); jobs died in the window or dead set ≥ 90% of 10,000 (warn); ≥ 10,000 jobs waiting (warn); ≥ 1,000 retrying (info). At most 20 queues read; names never stored | sourced/heuristic | Sidekiq wiki (noeviction warning at boot; dead set default 10,000 jobs, 6 months). Backlog and retry numbers are redis-audit's own |
 | HEADROOM | resource with the smallest "fits_x" (100 / used%) breaks first; network is marked not measured | sourced | per-resource guidance from the sources above; Redis admin docs |
 
 ## Pitfalls the rules guard against

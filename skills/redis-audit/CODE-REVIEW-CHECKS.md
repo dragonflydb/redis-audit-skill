@@ -140,19 +140,30 @@ Pairs with: `CELERY-BROKER`, `POLICY-MISMATCH`.
 - Fix: `noeviction` on a separate instance for the broker, a result expiry (`result_expires`), set the pool limit.
 - False positives: a broker-only instance with `noeviction` is correct.
 
-## 15. Pub/sub and large replies  (medium)
+## 15. Sidekiq jobs and locks  (high)
+Pairs with: `SIDEKIQ-QUEUES`, `POLICY-MISMATCH`, `CONN-NEAR-MAX`, `LAT-COMMANDS`.
+- Concurrency against pool size: a Redis pool the app creates for use inside jobs (`ConnectionPool`, a global client) smaller than Sidekiq's
+  `concurrency` makes threads wait and raise `ConnectionPool::TimeoutError`. Total connections are roughly processes times (concurrency plus a few);
+  compare with `maxclients`.
+- Unique-job and lock keys with no TTL: `SET key NX` without `EX`/`PX`, or a uniqueness setting with no expiry. A crashed job leaves the lock
+  forever and the job never runs again. Look for unique-job options and hand-written locks in job code.
+- `KEYS` or `SCAN` inside a job: every thread runs it, so one slow call becomes `concurrency` slow calls. Keep a set of the keys instead.
+- Fix: size job pools to `concurrency`, give every lock a TTL longer than the job, replace key scans with a tracked set.
+- False positives: a pool shared only by the web process; a lock released in an `ensure` block that also has a TTL.
+
+## 16. Pub/sub and large replies  (medium)
 Pairs with: `BUF-OMEM`.
 - Subscribers that do slow work inside the message handler; huge `MGET`/`LRANGE` replies; very large pipelines. Slow readers make the server hold
   their output buffer in memory and can get the client disconnected.
 - Fix: hand messages to a queue, page large reads, cap pipeline size.
 
-## 16. Persistence and fork-sensitive settings in config files  (medium)
+## 17. Persistence and fork-sensitive settings in config files  (medium)
 Pairs with: `PERSIST-CFG`, `FORK-HEADROOM`, `LAT-FORK`, `MAXMEM-UNSET`.
 - In compose/Helm/Terraform/redis.conf: `appendfsync always`, `appendonly yes` on a pure cache, no `maxmemory`, `save` rules on a very large
   dataset, memory limit of the container equal to `maxmemory` (no room for copy-on-write during a save).
 - Fix: `everysec` unless losing a second of writes is unacceptable; set `maxmemory` below the container limit with headroom.
 
-## 17. Dragonfly blockers in code  (only when the live check recommends a Dragonfly test)
+## 18. Dragonfly blockers in code  (only when the live check recommends a Dragonfly test)
 Pairs with: `DF-FIT`. Do not run this check, or mention its results, unless `DF-FIT` is firing.
 - `FCALL`/`FUNCTION` (Redis Functions), `EVAL` that touches keys it was not given in `KEYS`, `OBJECT FREQ`, `MIGRATE`, `SWAPDB`, module calls (`FT.*`,
   `TS.*`, graph, t-digest). See `DRAGONFLY-COMPAT` for each.

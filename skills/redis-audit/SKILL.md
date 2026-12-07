@@ -126,7 +126,7 @@ where a threshold comes from, load `THRESHOLDS`.
 - **Write a performance report: how is the instance doing, and can it take more load as you grow?** Use these sections, and skip one that has nothing to say:
   *Traffic and ceiling* (ops/s, read/write mix, how close that is to its limit), *Headroom as you scale* (`HEADROOM`: what breaks first and how far away it is),
   *Latency*, *CPU*, *Memory and evictions*, *Connections*, *Replication and shards*, *Settings* (`PERSIST-CFG`, `MAXMEM-UNSET`, `EVICT-SAMPLES`, `BUF-OMEM`,
-  `CELERY-BROKER`). In each: a plain verdict (fine, watch, or a problem), the number, the finding id and its confidence. Say where a throughput or latency figure came
+  `CELERY-BROKER`, `SIDEKIQ-QUEUES`). In each: a plain verdict (fine, watch, or a problem), the number, the finding id and its confidence. Say where a throughput or latency figure came
   from: one sample of the server, or the provider's history (and then it is time inside the cache, not what clients see).
 - **Connect each instance finding to the code from Step 1**, using the pairs in `SNAPSHOT-REPORT` (Joined report).
 - Say in one short line what is fine.

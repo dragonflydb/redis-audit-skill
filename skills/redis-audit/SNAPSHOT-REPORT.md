@@ -38,7 +38,7 @@ Map the common questions to rule ids (anything else that fires is reported as gi
 | Question | Findings to read |
 |---|---|
 | Is it oversized? | `OVERSIZED` (and `HEADROOM` for current margins) |
-| Is it evicting or nearly full? | `MEM-EVICTING`, `MEM-NEAR-MAX`, `MEM-OOM-WRITES`, `POLICY-MISMATCH`, `TTL-COVERAGE`, `MAXMEM-UNSET` (no limit at all), `EVICT-SAMPLES` (few sampled keys), `BUF-OMEM` (client buffers), `CELERY-BROKER` (a Celery queue that can be evicted); with history: `CLOUD-MEM`, `CLOUD-EVICTIONS` |
+| Is it evicting or nearly full? | `MEM-EVICTING`, `MEM-NEAR-MAX`, `MEM-OOM-WRITES`, `POLICY-MISMATCH`, `TTL-COVERAGE`, `MAXMEM-UNSET` (no limit at all), `EVICT-SAMPLES` (few sampled keys), `BUF-OMEM` (client buffers), `CELERY-BROKER` (a Celery queue that can be evicted), `SIDEKIQ-QUEUES` (Sidekiq backlog, retries, dead jobs, or queue keys that can be evicted); with history: `CLOUD-MEM`, `CLOUD-EVICTIONS` |
 | How much traffic, and is it near the ceiling? | `THROUGHPUT` (ops/s, read/write split, network; says when the command thread is saturated), `CPU-MAIN`; with history: `CLOUD-THROUGHPUT` (peak and average ops/s, an implied ceiling when engine CPU is known), `CLOUD-CPU` |
 | Is latency high? | `LAT-COMMANDS` (O(N) commands, p99 against `--slo-ms` when the server offers a histogram), `LAT-MEAN` (mean server time per command), `LAT-SLOWLOG`, `LAT-FORK`, `CPU-MAIN`, `CONN-CHURN`; with history: `CLOUD-LATENCY` (provider-reported request latency, or engine time per command), `CLOUD-CPU` |
 | Slow writes or stalls from persistence? | `PERSIST-CFG` (appendfsync always), `LAT-FORK`, `FORK-HEADROOM` |
@@ -65,7 +65,7 @@ CPU: <CPU-MAIN, CLOUD-CPU>
 Memory and evictions: <MEM-NEAR-MAX, MEM-EVICTING, TTL-COVERAGE, POLICY-MISMATCH, CACHE-HIT-RATE, OVERSIZED>
 Connections: <CONN-NEAR-MAX, CONN-CHURN, CLOUD-CONN>
 Replication and shards: <REPL-LAG, CLUSTER-SKEW, CLOUD-SKEW>
-Settings: <PERSIST-CFG, MAXMEM-UNSET, EVICT-SAMPLES, BUF-OMEM, CELERY-BROKER>
+Settings: <PERSIST-CFG, MAXMEM-UNSET, EVICT-SAMPLES, BUF-OMEM, CELERY-BROKER, SIDEKIQ-QUEUES>
 
 For each firing finding, in its section: <RULE-ID> [severity, confidence] - <summary>. Evidence: <field = value, ...>. Caveat: <the finding's caveat, in plain words>.
 Fine: <one short line of what was checked and is fine>

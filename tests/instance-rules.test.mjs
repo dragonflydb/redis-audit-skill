@@ -86,3 +86,82 @@ describe("the allowlist", () => {
     expect(checkCommand(["HGETALL", "unacked"]).ok).toBe(false);
   });
 });
+
+describe("SIDEKIQ-QUEUES", () => {
+  // Invented sizes; queue names are never stored, only counts and sizes.
+  const quiet = { queues: 2, queues_read: 2, enqueued: 40, largest_queue: 30, retry: 3, schedule: 5, dead: 1 };
+  const runSk = (s, t0, t1 = t0, engine) => {
+    const snap = scenario(s);
+    snap.nodes[0].extras.t0.sidekiq = t0;
+    snap.nodes[0].extras.t1.sidekiq = t1;
+    if (engine) for (const k of ["t0", "t1"]) snap.nodes[0][k].engine = engine;
+    return evaluate(snap).findings.find((f) => f.rule === "SIDEKIQ-QUEUES");
+  };
+  it("says the sizes were not read when there is no Sidekiq data", () => {
+    expect(run({})("SIDEKIQ-QUEUES").status).toBe("insufficient_data");
+  });
+  it("is fine when no Sidekiq queue or set has entries, whatever the policy", () => {
+    const none = { queues: 0, queues_read: 0, enqueued: 0, largest_queue: 0, retry: 0, schedule: 0, dead: 0 };
+    expect(runSk({ policy: "allkeys-lru" }, none).status).toBe("ok");
+  });
+  it("fires high when Sidekiq keys exist under an evicting policy, and is fine under noeviction", () => {
+    const f = runSk({ policy: "allkeys-lru" }, quiet);
+    expect(f.status).toBe("firing");
+    expect(f.severity).toBe("high");
+    expect(runSk({ policy: "noeviction" }, quiet).status).toBe("ok");
+  });
+  it("warns on a backlog at or over the threshold", () => {
+    const f = runSk({ policy: "noeviction" }, { ...quiet, enqueued: 25_000, largest_queue: 24_000 });
+    expect(f.status).toBe("firing");
+    expect(f.severity).toBe("warn");
+    expect(f.summary).toMatch(/25000 jobs are waiting/);
+  });
+  it("warns when jobs died during the sample window, or the dead set is near its default cap", () => {
+    const grew = runSk({ policy: "noeviction" }, quiet, { ...quiet, dead: 9 });
+    expect(grew.status).toBe("firing");
+    expect(grew.severity).toBe("warn");
+    expect(grew.summary).toMatch(/8 jobs died/);
+    const full = runSk({ policy: "noeviction" }, { ...quiet, dead: 9_500 });
+    expect(full.status).toBe("firing");
+    expect(full.summary).toMatch(/dead set/);
+  });
+  it("notes a large retry set as info", () => {
+    const f = runSk({ policy: "noeviction" }, { ...quiet, retry: 2_000 });
+    expect(f.status).toBe("firing");
+    expect(f.severity).toBe("info");
+  });
+  it("says when only some queues were read", () => {
+    const f = runSk({ policy: "noeviction" }, { ...quiet, queues: 30, queues_read: 20 });
+    expect(f.status).toBe("ok");
+    expect(f.summary).toMatch(/20 of 30 queues/);
+  });
+  it("still checks sizes on Dragonfly but leaves the eviction policy out", () => {
+    expect(runSk({ policy: "allkeys-lru" }, quiet, quiet, "dragonfly").status).toBe("ok");
+    expect(runSk({ policy: "allkeys-lru" }, { ...quiet, enqueued: 25_000 }, undefined, "dragonfly").severity).toBe("warn");
+  });
+  it("says it does not apply on a cluster-enabled node", () => {
+    const snap = scenario({});
+    for (const n of snap.nodes) n.t0.cluster_enabled = n.t1.cluster_enabled = true;
+    const f = evaluate(snap).findings.find((x) => x.rule === "SIDEKIQ-QUEUES");
+    expect(f.status).toBe("ok");
+    expect(f.summary).toMatch(/does not apply.*Redis Cluster/);
+  });
+});
+
+describe("the allowlist for Sidekiq", () => {
+  it("allows only Sidekiq's queue set, queue lists and job sets, by size", () => {
+    expect(checkCommand(["SMEMBERS", "queues"]).ok).toBe(true);
+    expect(checkCommand(["LLEN", "queue:default"]).ok).toBe(true);
+    expect(checkCommand(["LLEN", "queue:low-priority.v2"]).ok).toBe(true);
+    for (const k of ["retry", "schedule", "dead"]) expect(checkCommand(["ZCARD", k]).ok, k).toBe(true);
+    expect(checkCommand(["SMEMBERS", "users"]).ok).toBe(false);
+    expect(checkCommand(["SMEMBERS", "queues", "x"]).ok).toBe(false);
+    expect(checkCommand(["LLEN", "queue:"]).ok).toBe(false);
+    expect(checkCommand(["LLEN", "queue:a b"]).ok).toBe(false);
+    expect(checkCommand(["LLEN", "queues"]).ok).toBe(false);
+    expect(checkCommand(["LLEN", `queue:${"x".repeat(200)}`]).ok).toBe(false);
+    expect(checkCommand(["ZCARD", "leaderboard"]).ok).toBe(false);
+    expect(checkCommand(["LRANGE", "queue:default", "0", "-1"]).ok).toBe(false);
+    expect(checkCommand(["ZRANGE", "dead", "0", "-1"]).ok).toBe(false);
+  });
+});
