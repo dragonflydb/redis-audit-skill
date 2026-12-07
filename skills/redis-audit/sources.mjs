@@ -17,6 +17,7 @@ export const SRC = {
     transloadit: "Transloadit: Redis connection exhaustion post-mortem",
     celeryDocs: "Celery docs: Redis broker",
     celeryGuide: "Celery broker scaling notes",
+    sidekiqDocs: "Sidekiq wiki: using Redis, and error handling",
     dragonflyCompat: "Dragonfly docs: command compatibility",
     dragonflyScripting: "Dragonfly docs: scripting",
     providerMetrics: "redis-audit DEPLOYMENTS.md",

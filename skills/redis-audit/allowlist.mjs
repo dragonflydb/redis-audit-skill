@@ -50,6 +50,9 @@ const CONFIG_GET_PARAMS = new Set([
     "activedefrag",
 ]);
 const BROKER_SIZE_KEYS = { llen: "celery", zcard: "unacked_index", hlen: "unacked" };
+// Sidekiq's default keys (SIDEKIQ-QUEUES): the queue-name set, the job sorted sets, and one list per queue, all read by size only.
+const SIDEKIQ_ZSETS = new Set(["retry", "schedule", "dead"]);
+const SIDEKIQ_QUEUE_KEY = /^queue:[A-Za-z0-9_.:-]{1,128}$/;
 const BANNED_HINTS = {
     "slowlog get": "SLOWLOG GET returns command arguments (keys and values); use SLOWLOG LEN",
     "client list": "CLIENT LIST reveals client addresses and names",
@@ -107,11 +110,20 @@ export function checkCommand(args) {
             return sub === "get-master-addr-by-name" && rest.length === 1 && /^[A-Za-z0-9._:-]{1,128}$/.test(rest[0])
                 ? ALLOW
                 : deny("only SENTINEL GET-MASTER-ADDR-BY-NAME <name> is allowed");
+        case "smembers":
+            // Sidekiq's queue names, used only to build LLEN queue:<name>; the names are never stored.
+            return args.length === 2 && args[1] === "queues" ? ALLOW : deny("SMEMBERS is only allowed on Sidekiq's queues set");
         case "llen":
         case "zcard":
         case "hlen":
-            // Sizes of Celery's default queue and bookkeeping keys only (CELERY-BROKER). Never contents, never any other key.
-            return args.length === 2 && BROKER_SIZE_KEYS[name] === args[1] ? ALLOW : deny(`${name.toUpperCase()} is only allowed on Celery's default broker keys`);
+            // Sizes of Celery's default queue and bookkeeping keys (CELERY-BROKER) and Sidekiq's default keys (SIDEKIQ-QUEUES). Never contents, never any other key.
+            if (args.length === 2 && BROKER_SIZE_KEYS[name] === args[1])
+                return ALLOW;
+            if (args.length === 2 && name === "llen" && SIDEKIQ_QUEUE_KEY.test(args[1]))
+                return ALLOW;
+            if (args.length === 2 && name === "zcard" && SIDEKIQ_ZSETS.has(args[1]))
+                return ALLOW;
+            return deny(`${name.toUpperCase()} is only allowed on Celery's and Sidekiq's default queue keys`);
         case "config":
             if (sub === "get" && rest.length === 1 && CONFIG_GET_PARAMS.has(rest[0].toLowerCase())) {
                 return ALLOW;
@@ -134,6 +146,7 @@ export const COMMAND_PLAN = [
     { command: "CONFIG GET maxclients", purpose: "only when INFO does not report maxclients (older Redis, Dragonfly); the connection-limit check says so if it is refused" },
     { command: "CONFIG GET appendonly, appendfsync, save, io-threads, maxmemory-samples, maxmemory-clients, lazyfree-*, activedefrag", purpose: "persistence, threading and eviction settings (settings only; refused by some hosted services, and the rules that need them say so)" },
     { command: "LLEN celery, ZCARD unacked_index, HLEN unacked", purpose: "sizes (numbers only) of Celery's default queue and bookkeeping keys, to see whether a broker shares this instance; no contents, no other key" },
+    { command: "SMEMBERS queues, LLEN queue:<name>, ZCARD retry, schedule, dead", purpose: "Sidekiq's queue names (used to read at most 20 queue lengths, then dropped) and the sizes of its job sets; no job contents, no other key" },
     { command: "CLUSTER INFO", purpose: "cluster state, if cluster mode is on" },
     { command: "CLUSTER SHARDS", purpose: "--all-nodes only: finds the primaries; their addresses are used to connect and never saved" },
     { command: "SENTINEL GET-MASTER-ADDR-BY-NAME <name>", purpose: "--sentinel only: finds the current master" },

@@ -98,6 +98,7 @@ Generated from `coverage.mjs` (a test keeps this table in sync). "needs Promethe
 | EVICT-SAMPLES | measured | not available | not available | not available | not available | measured |
 | BUF-OMEM | measured | measured | measured | measured | not available | measured |
 | CELERY-BROKER | measured | measured | measured | measured | not available | measured |
+| SIDEKIQ-QUEUES | measured | measured | measured | measured | not available | measured |
 | HEADROOM | measured | measured | measured | measured | not available | measured |
 | CLOUD-MEM | needs Prometheus | not available | needs Prometheus | not available | measured | needs Prometheus |
 | CLOUD-EVICTIONS | needs Prometheus | not available | needs Prometheus | not available | measured | needs Prometheus |

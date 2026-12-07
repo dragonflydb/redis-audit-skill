@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { mapInfo } from "./map-allowlist.mjs";
-import { BROKER_KEYS, CONFIG_SETTINGS } from "./instance-rules.mjs";
+import { BROKER_KEYS, CONFIG_SETTINGS, SIDEKIQ_MAX_QUEUES, SIDEKIQ_QUEUE_NAME, SIDEKIQ_QUEUE_SET, SIDEKIQ_SETS } from "./instance-rules.mjs";
 import { parseInfo } from "./parse-info.mjs";
 import { classifyError, RedisError, RespClient, safeConnectError } from "./resp.mjs";
 import { busiestShardPct, parseExposition, scrapeText, shardCpu, shardMemory } from "./redis-cloud-prom.mjs";
@@ -165,6 +165,35 @@ export async function collectLive(opts) {
         return r;
     };
     let firstReadDone = false;
+    /** Counts and sizes only. Queue names build the LLEN keys and are dropped; the per-queue probes are recorded under one label without the name. */
+    const readSidekiq = async (record) => {
+        const members = await probe([...SIDEKIQ_QUEUE_SET], record);
+        if (!Array.isArray(members))
+            return undefined;
+        const names = members.filter((m) => typeof m === "string" && SIDEKIQ_QUEUE_NAME.test(m)).sort().slice(0, SIDEKIQ_MAX_QUEUES);
+        const out = { queues: members.length, queues_read: names.length, enqueued: 0, largest_queue: 0 };
+        let status = "ok";
+        for (const n of names) {
+            const len = await probe(["LLEN", `queue:${n}`], false);
+            if (typeof len !== "number") {
+                status = statusOf(len);
+                break;
+            }
+            out.enqueued += len;
+            out.largest_queue = Math.max(out.largest_queue, len);
+        }
+        if (record && names.length)
+            probes.push({ command: "LLEN queue:<name>", status });
+        if (status !== "ok")
+            return undefined;
+        for (const [k, cmd] of Object.entries(SIDEKIQ_SETS)) {
+            const n = await probe([...cmd], record);
+            if (typeof n !== "number")
+                return undefined;
+            out[k] = n;
+        }
+        return out;
+    };
     try {
         const rtt = rtt_ms;
         const notes = [];
@@ -215,6 +244,10 @@ export async function collectLive(opts) {
             const hist = await probe(["LATENCY", "HISTOGRAM"], first);
             if (!(hist instanceof RedisError))
                 extras.histograms = parseHistograms(hist);
+            // Sidekiq sizes are read on both reads, so jobs that die during the window show up. Not on a cluster: Sidekiq does not run there.
+            const sidekiq = sample.cluster_enabled ? undefined : await readSidekiq(first);
+            if (sidekiq)
+                extras.sidekiq = sidekiq;
             if (first) {
                 const cfg = async (name) => {
                     const r = await probe(["CONFIG", "GET", name]);

@@ -40,6 +40,7 @@ export const PLAIN = {
     "PERSIST-CFG": { name: "Are the save-to-disk settings safe for speed?", meaning: "A setting makes every write wait for the disk, which slows Redis down.", short: "save settings slow writes" },
     "FORK-HEADROOM": { name: "Is there room for a background save?", meaning: "A background save can need extra memory. There may not be enough room, which could crash Redis during a save.", short: "no room for a background save" },
     "CELERY-BROKER": { name: "Is a job queue sharing an instance that can delete keys?", meaning: "Celery's queue keys are stored here and the memory-full setting can delete them, which loses jobs.", short: "job queue can lose jobs" },
+    "SIDEKIQ-QUEUES": { name: "Are background jobs piling up or failing?", meaning: "Sidekiq's queues, retries or dead jobs are large or growing, or its keys can be deleted when memory is full, which loses jobs.", short: "background jobs piling up" },
     "HEADROOM": { name: "What runs out first if traffic grows?", meaning: "One resource is already close to its limit, so growth will hit it first.", short: "little room to grow" },
 };
 
