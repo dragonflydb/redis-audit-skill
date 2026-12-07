@@ -1,4 +1,4 @@
-# Redis Audit: read-only audits of your Redis, Valkey and Dragonfly code and live instance
+# Redis Audit
 
 Redis Audit is an open-source (Apache-2.0) skill for coding agents. It reviews how your project uses Redis, Valkey or Dragonfly, shows the findings, and then, only if you say yes, reads the running instance with read-only commands. The report names the file behind each symptom and says what breaks first as traffic grows. It needs Node.js 22 or newer and has no other dependencies. [Install it](#installation), then ask your agent "review how we use Redis".
 
