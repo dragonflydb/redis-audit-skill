@@ -29,8 +29,6 @@ Redis Audit is an open-source (Apache-2.0) skill for coding agents. It reviews h
 
 A dashboard shows the symptoms and a code review shows the cause, but neither sees the other. In a maintainer test on a six-shard Redis 7.4 cluster filled to its memory limit, serving about 2 million operations per second, every shard was evicting about 335,000 keys a second and every command thread sat near 86% of a core. None of the 57 million keys had a TTL. With CPU that busy, adding CPU looks like the fix. The audit reported that memory would break first and pointed at the code that writes every key without an expiry. Its own commands cost about 1.3 milliseconds of server time per shard for the whole run.
 
-That is one setup, so check the cost on yours. The skill is pre-release (0.1.0) and only Claude Code has been tested as the agent. [Status](#status) lists which deployments it has run against.
-
 It is made by the team behind [Dragonfly](https://www.dragonflydb.io). It recommends a Dragonfly evaluation only when the measurements call for it: the single Redis command thread is the limit, memory has room, the CPU load is not caused by your own code, and nothing in use is unsupported on Dragonfly.
 
 ## What you get
