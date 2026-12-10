@@ -1,0 +1,14 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.dragonflydb/cloud",
+  "title": "Dragonfly Cloud",
+  "description": "Manage Dragonfly Cloud datastores, backups, networks, connections and metrics.",
+  "version": "1.0.0",
+  "websiteUrl": "https://www.dragonflydb.io/docs/cloud/mcp",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://api.dragonflydb.cloud/v1/mcp"
+    }
+  ]
+}

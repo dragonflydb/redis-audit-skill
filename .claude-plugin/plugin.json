@@ -1,0 +1,14 @@
+{
+  "name": "redis-audit",
+  "description": "Read-only code review and health check for Redis, Valkey, and Dragonfly.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Dragonfly",
+    "url": "https://github.com/dragonflydb"
+  },
+  "homepage": "https://github.com/dragonflydb/redis-audit-skill",
+  "repository": "https://github.com/dragonflydb/redis-audit-skill",
+  "license": "Apache-2.0",
+  "keywords": ["redis", "valkey", "dragonfly", "audit", "caching", "performance"],
+  "skills": ["./skills"]
+}
